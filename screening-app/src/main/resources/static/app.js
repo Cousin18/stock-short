@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id),date=$('tradeDate');date.value=new Date().toISOString().slice(0,10);
 const log=value=>$('output').textContent=typeof value==='string'?value:JSON.stringify(value,null,2);
 const json=async response=>{const body=await response.json();if(!response.ok)throw new Error(body.message||`HTTP ${response.status}`);return body};
+fetch('/api/datasets/latest').then(json).then(x=>date.value=x.tradeDate).catch(()=>{});
 $('collect').onclick=async()=>{try{$('status').textContent='采集中';const x=await json(await fetch(`http://localhost:8081/api/crawler/jobs?tradeDate=${date.value}&historyDays=1`,{method:'POST'}));log(x);$('quality').textContent=`${x.status} · ${x.actualCount}/${x.expectedCount}`;$('coverage').style.width=`${Math.min(100,x.actualCount/x.expectedCount*100)}%`;$('status').textContent=x.status}catch(e){$('status').textContent='采集失败';log(e.message)}};
 $('analyze').onclick=async()=>{try{$('status').textContent='分析中';const x=await json(await fetch(`/api/analysis-runs?runId=${$('runId').value}&tradeDate=${date.value}`,{method:'POST'}));render(x);log(x);$('status').textContent='分析完成'}catch(e){$('status').textContent='分析失败';log(e.message)}};
 $('backtest').onclick=async()=>{try{log(await json(await fetch(`/api/backtests?securityId=1&tradeDate=${date.value}`,{method:'POST'})))}catch(e){log(e.message)}};

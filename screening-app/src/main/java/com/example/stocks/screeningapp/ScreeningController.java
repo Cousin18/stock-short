@@ -7,9 +7,11 @@ import com.example.stocks.domain.AnalysisRun;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
 import java.time.Instant;
+import java.util.Map;
 
 @RestController
 public final class ScreeningController {
@@ -19,6 +21,11 @@ public final class ScreeningController {
     public ScreeningController(MarketDataRepository repository, AfterCloseAnalysisService analysis) {
         this.repository = repository;
         this.analysis = analysis;
+    }
+
+    @GetMapping("/api/datasets/latest")
+    Mono<Map<String, LocalDate>> latestDataset() {
+        return repository.findLatestPublishedTradeDate().map(date -> Map.of("tradeDate", date));
     }
 
     @PostMapping("/api/analysis-runs")
