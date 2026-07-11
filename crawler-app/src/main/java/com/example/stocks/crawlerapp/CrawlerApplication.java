@@ -25,6 +25,9 @@ public class CrawlerApplication {
     public static void main(String[] args) { SpringApplication.run(CrawlerApplication.class, args); }
 
     @Bean
+    WebClient.Builder webClientBuilder() { return WebClient.builder(); }
+
+    @Bean
     CrawlerPipeline crawlerPipeline(MarketDataRepository repository, WebClient.Builder webClient,
                                     @Value("${crawler.eastmoney.enabled:true}") boolean eastMoneyEnabled,
                                     @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl,
