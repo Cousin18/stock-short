@@ -13,6 +13,7 @@ import java.util.List;
 public final class CsvBootstrapMarketDataSource implements MarketDataSource {
     private final List<Security> securities;
     private final List<DailyBar> bars;
+    private final String sourceCode;
 
     public CsvBootstrapMarketDataSource(Path directory) {
         try {
@@ -20,12 +21,13 @@ public final class CsvBootstrapMarketDataSource implements MarketDataSource {
                     .filter(line -> !line.isBlank()).map(CsvBootstrapMarketDataSource::security).toList();
             bars = Files.readAllLines(directory.resolve("daily-bars.csv")).stream().skip(1)
                     .filter(line -> !line.isBlank()).map(CsvBootstrapMarketDataSource::bar).toList();
+            sourceCode = bars.isEmpty() ? "CSV" : bars.getFirst().sourceCode();
         } catch (Exception e) {
             throw new IllegalArgumentException("invalid BaoStock bootstrap directory: " + directory, e);
         }
     }
 
-    @Override public String sourceCode() { return "BAOSTOCK"; }
+    @Override public String sourceCode() { return sourceCode; }
     @Override public Flux<Security> securities() { return Flux.fromIterable(securities); }
     @Override public Flux<DailyBar> dailyBars(LocalDate date) {
         return Flux.fromIterable(bars).filter(bar -> bar.tradeDate().equals(date));
