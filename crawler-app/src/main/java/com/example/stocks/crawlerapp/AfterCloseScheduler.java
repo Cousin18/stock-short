@@ -1,6 +1,8 @@
 package com.example.stocks.crawlerapp;
 
 import com.example.stocks.crawler.CrawlerPipeline;
+import com.example.stocks.data.MarketDataRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,13 +17,28 @@ import java.time.ZoneId;
 final class AfterCloseScheduler {
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
     private final CrawlerPipeline pipeline;
-    AfterCloseScheduler(CrawlerPipeline pipeline) { this.pipeline = pipeline; }
+    private final MarketDataRepository repository;
+    private final int maximumBackfillDays;
+    AfterCloseScheduler(CrawlerPipeline pipeline, MarketDataRepository repository,
+                        @Value("${crawler.schedule.maximum-backfill-days:30}") int maximumBackfillDays) {
+        this.pipeline = pipeline;
+        this.repository = repository;
+        this.maximumBackfillDays = maximumBackfillDays;
+    }
 
     @Scheduled(cron = "${crawler.schedule.cron:0 30 16 * * MON-FRI}", zone = "Asia/Shanghai")
     Mono<Void> collectAfterClose() {
         var date = LocalDate.now(SHANGHAI);
         if (date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY) return Mono.empty();
-        // ponytail: weekday fallback; replace with the exchange calendar adapter when a real source is selected.
-        return pipeline.collect(date).then();
+        return repository.findLatestPublishedTradeDate().defaultIfEmpty(date.minusDays(1)).flatMap(last -> {
+            if (!last.isBefore(date)) return Mono.empty();
+            return pipeline.collectRange(backfillStart(last, date, maximumBackfillDays), date).then();
+        });
+    }
+
+    static LocalDate backfillStart(LocalDate latest, LocalDate target, int maximumDays) {
+        var missingStart = latest.plusDays(1);
+        var cappedStart = target.minusDays(maximumDays - 1L);
+        return missingStart.isBefore(cappedStart) ? cappedStart : missingStart;
     }
 }

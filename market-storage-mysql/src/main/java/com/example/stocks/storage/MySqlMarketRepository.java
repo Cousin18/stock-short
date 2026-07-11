@@ -84,6 +84,12 @@ public final class MySqlMarketRepository implements MarketDataRepository {
     }
 
     @Override
+    public Mono<LocalDate> findLatestPublishedTradeDate() {
+        return db.sql("SELECT trade_date FROM dataset_batch WHERE status='PUBLISHED' ORDER BY trade_date DESC LIMIT 1")
+                .map((row, meta) -> row.get("trade_date", LocalDate.class)).one();
+    }
+
+    @Override
     public Mono<Boolean> hasSufficientHistory(LocalDate tradeDate, int minimumBars, double minimumCoverage) {
         return db.sql("""
                 SELECT totals.target_count, covered.covered_count

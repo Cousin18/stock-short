@@ -1,6 +1,7 @@
 package com.example.stocks.crawlerapp;
 
 import com.example.stocks.crawler.CrawlerPipeline;
+import com.example.stocks.crawler.CsvBootstrapMarketDataSource;
 import com.example.stocks.crawler.EastMoneyMarketDataSource;
 import com.example.stocks.crawler.FailingMarketDataSource;
 import com.example.stocks.crawler.MockMarketDataSource;
@@ -17,6 +18,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import java.time.LocalDate;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.nio.file.Path;
 import java.util.List;
 
 @SpringBootApplication
@@ -34,7 +36,11 @@ public class CrawlerApplication {
                                     @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl,
                                     @Value("${crawler.eastmoney.history-base-url:https://push2his.eastmoney.com}") String historyBaseUrl,
                                     @Value("${crawler.eastmoney.history-concurrency:4}") int historyConcurrency,
-                                    @Value("${crawler.eastmoney.request-interval-ms:250}") long requestIntervalMs) {
+                                    @Value("${crawler.eastmoney.request-interval-ms:250}") long requestIntervalMs,
+                                    @Value("${crawler.baostock-bootstrap-dir:}") String bootstrapDir) {
+        if (!bootstrapDir.isBlank()) {
+            return new CrawlerPipeline(List.of(new CsvBootstrapMarketDataSource(Path.of(bootstrapDir))), repository, .98);
+        }
         if (eastMoneyEnabled) {
             var source = new EastMoneyMarketDataSource(webClient.baseUrl(baseUrl).build(),
                     webClient.clone().baseUrl(historyBaseUrl).build(),

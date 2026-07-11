@@ -14,3 +14,8 @@ spring:
     baseline-on-migrate: true
     baseline-version: 1
 management.endpoints.web.exposure.include: health,info,metrics
+analysis:
+  history-bars: ${ANALYSIS_HISTORY_BARS:300}
+  top-n: ${ANALYSIS_TOP_N:50}
+  parallelism: ${ANALYSIS_PARALLELISM:8}
+  minimum-average-amount: ${ANALYSIS_MINIMUM_AVERAGE_AMOUNT:50000000}

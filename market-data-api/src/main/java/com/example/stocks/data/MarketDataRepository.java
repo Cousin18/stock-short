@@ -14,6 +14,7 @@ public interface MarketDataRepository extends MarketDataSink {
     Flux<Security> findTargetSecurities();
     Flux<DailyBar> findDailyBars(long securityId, LocalDate from, LocalDate to, String datasetVersion);
     Mono<DatasetBatch> findPublishedBatch(LocalDate tradeDate);
+    default Mono<LocalDate> findLatestPublishedTradeDate() { return Mono.empty(); }
     default Mono<Boolean> hasSufficientHistory(LocalDate tradeDate, int minimumBars, double minimumCoverage) {
         return Mono.just(true);
     }
