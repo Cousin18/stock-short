@@ -153,6 +153,10 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [backtest, setBacktest] = useState(null);
   const historyController = useRef(null);
+  const tradeDateEdited = useRef(false);
+  const tradeDateRef = useRef(tradeDate);
+  const selectedIdRef = useRef(null);
+  const backtestGeneration = useRef(0);
 
   const selected = useMemo(() => rows.find((row) => row.securityId === selectedId) || null, [rows, selectedId]);
   const coverage = quality?.expectedCount > 0
@@ -162,7 +166,13 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController();
     api.latestDataset(controller.signal)
-      .then((result) => { if (result?.tradeDate) setTradeDate(result.tradeDate); })
+      .then((result) => {
+        if (result?.tradeDate && !tradeDateEdited.current) {
+          tradeDateRef.current = result.tradeDate;
+          invalidateBacktest();
+          setTradeDate(result.tradeDate);
+        }
+      })
       .catch((requestError) => {
         if (!isAbort(requestError)) setError(errorDetails(requestError, "最近数据集读取失败，已保留本地日期"));
       });
@@ -222,36 +232,75 @@ export default function App() {
         setHistoryState("FAILED");
       }
     } finally {
-      if (historyController.current === controller) historyController.current = null;
-      setBusy((current) => ({ ...current, history: false }));
+      if (historyController.current === controller) {
+        historyController.current = null;
+        setBusy((current) => ({ ...current, history: false }));
+      }
     }
+  }
+
+  function invalidateBacktest() {
+    backtestGeneration.current += 1;
+    setBacktest(null);
+    setBusy((current) => current.backtest ? { ...current, backtest: false } : current);
+  }
+
+  function changeTradeDate(event) {
+    tradeDateEdited.current = true;
+    tradeDateRef.current = event.target.value;
+    invalidateBacktest();
+    setTradeDate(event.target.value);
   }
 
   function analyze(event) {
     event.preventDefault();
+    invalidateBacktest();
     return execute("analysis", "分析中", async () => {
       const result = await api.analyze(runId, tradeDate, maxPrice);
       const nextRows = Array.isArray(result) ? result : [];
+      const nextSelectedId = nextRows[0]?.securityId ?? null;
+      invalidateBacktest();
       setRows(nextRows);
       setHasAnalyzed(true);
-      setSelectedId(nextRows[0]?.securityId ?? null);
-      setBacktest(null);
+      selectedIdRef.current = nextSelectedId;
+      setSelectedId(nextSelectedId);
       setStatus({ tone: "success", text: `分析完成 · ${nextRows.length} 只` });
     });
   }
 
   function choose(securityId) {
+    selectedIdRef.current = securityId;
+    invalidateBacktest();
     setSelectedId(securityId);
-    setBacktest(null);
   }
 
-  function runBacktest() {
+  async function runBacktest() {
     if (!selected) return;
-    return execute("backtest", "回测中", async () => {
-      const result = await api.backtest(selected.securityId, tradeDate);
+    const securityId = selected.securityId;
+    const symbol = selected.symbol;
+    const requestedTradeDate = tradeDate;
+    const token = ++backtestGeneration.current;
+    const isCurrent = () => (
+      backtestGeneration.current === token
+      && selectedIdRef.current === securityId
+      && tradeDateRef.current === requestedTradeDate
+    );
+    setBusy((current) => ({ ...current, backtest: true }));
+    setError(null);
+    setStatus({ tone: "running", text: "回测中" });
+    try {
+      const result = await api.backtest(securityId, requestedTradeDate);
+      if (!isCurrent()) return;
       setBacktest(result);
-      setStatus({ tone: "success", text: `回测完成 · ${selected.symbol}` });
-    });
+      setStatus({ tone: "success", text: `回测完成 · ${symbol}` });
+    } catch (requestError) {
+      if (!isAbort(requestError) && isCurrent()) {
+        setError(errorDetails(requestError, "回测失败"));
+        setStatus({ tone: "error", text: "回测失败" });
+      }
+    } finally {
+      if (isCurrent()) setBusy((current) => ({ ...current, backtest: false }));
+    }
   }
 
   return (
@@ -266,7 +315,7 @@ export default function App() {
 
       <form className="control-deck" onSubmit={analyze}>
         <div className="fields">
-          <label className="field"><span>目标交易日</span><input type="date" required value={tradeDate} onChange={(event) => setTradeDate(event.target.value)} /></label>
+          <label className="field"><span>目标交易日</span><input type="date" required value={tradeDate} onChange={changeTradeDate} /></label>
           <label className="field"><span>分析批次 ID</span><input type="number" min="1" step="1" required value={runId} onChange={(event) => setRunId(event.target.value)} /></label>
           <label className="field"><span>最高收盘价（元）</span><input type="number" min="0.01" step="0.01" placeholder="不限制" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
         </div>
