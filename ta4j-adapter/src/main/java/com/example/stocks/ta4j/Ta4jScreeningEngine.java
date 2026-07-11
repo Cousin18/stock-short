@@ -8,6 +8,7 @@ import org.ta4j.core.analysis.cost.LinearTransactionCostModel;
 import org.ta4j.core.analysis.cost.ZeroCostModel;
 import org.ta4j.core.indicators.averages.SMAIndicator;
 import org.ta4j.core.indicators.ATRIndicator;
+import org.ta4j.core.indicators.MACDIndicator;
 import org.ta4j.core.indicators.ROCIndicator;
 import org.ta4j.core.indicators.RSIIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
@@ -38,14 +39,18 @@ public final class Ta4jScreeningEngine {
         var roc20 = new ROCIndicator(close, 20);
         var rsi14 = new RSIIndicator(close, 14);
         var atr14 = new ATRIndicator(series, 14);
+        var macdHistogram = new MACDIndicator(close, 12, 26).getHistogram(9);
         var high60 = new HighestValueIndicator(close, 60);
         var end = series.getEndIndex();
         var trend = sma20.getValue(end).minus(sma60.getValue(end)).dividedBy(sma60.getValue(end)).doubleValue();
         var momentum = roc20.getValue(end).doubleValue();
         var volumeRatio = volume.getValue(end).dividedBy(volume20.getValue(end)).doubleValue();
+        var dailyChange = close.getValue(end).dividedBy(close.getValue(end - 1)).doubleValue() - 1;
+        var openingGap = series.getBar(end).getOpenPrice().dividedBy(close.getValue(end - 1)).doubleValue() - 1;
         var factors = new LinkedHashMap<String, Double>();
         factors.put("trend", trend);
         factors.put("momentum", momentum);
+        factors.put("macd", macdHistogram.getValue(end).dividedBy(close.getValue(end)).doubleValue());
         factors.put("volume", volumeRatio - 1);
         factors.put("volatility", -atr14.getValue(end).dividedBy(close.getValue(end)).doubleValue());
         factors.put("rsi", -Math.abs(rsi14.getValue(end).doubleValue() - 60));
@@ -53,7 +58,9 @@ public final class Ta4jScreeningEngine {
         factors.put("liquidity", Math.log10(bars.stream().skip(Math.max(0, bars.size() - 20L))
                 .mapToDouble(bar -> bar.amount().doubleValue()).average().orElse(1)));
         factors.put("drawdown", -maximumCloseDrawdown(bars));
-        var candidate = close.getValue(end).isGreaterThan(sma20.getValue(end)) && trend > 0 && momentum > 0 && volumeRatio > 1;
+        factors.put("limitRisk", -Math.abs(openingGap) - Math.max(0, dailyChange - .07) * 2);
+        var candidate = close.getValue(end).isGreaterThan(sma20.getValue(end)) && trend > 0 && momentum > 0
+                && volumeRatio > 1 && dailyChange < .095;
         return new ScreeningSignal(candidate, factors, candidate ? "中期趋势向上、动量为正且成交量高于20日均量" : "趋势、动量或量价条件未满足");
     }
 

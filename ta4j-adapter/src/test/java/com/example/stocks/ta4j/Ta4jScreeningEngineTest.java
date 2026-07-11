@@ -15,9 +15,19 @@ class Ta4jScreeningEngineTest {
     void scoresTrendingLiquidSeries() {
         var result = new Ta4jScreeningEngine().analyze(trendingBars(80));
         assertTrue(result.candidate());
-        assertEquals(java.util.Set.of("trend", "momentum", "volume", "volatility", "rsi", "breakout", "liquidity", "drawdown"),
+        assertEquals(java.util.Set.of("trend", "momentum", "macd", "volume", "volatility", "rsi", "breakout", "liquidity", "drawdown", "limitRisk"),
                 result.factors().keySet());
         assertTrue(result.factors().values().stream().allMatch(Double::isFinite));
+    }
+
+    @Test
+    void rejectsStockClosingNearMainBoardLimitUp() {
+        var bars = new ArrayList<>(trendingBars(80));
+        var previous = bars.get(78).close();
+        var close = previous.multiply(BigDecimal.valueOf(1.1));
+        bars.set(79, new DailyBar(1, bars.get(79).tradeDate(), previous, close, previous, close,
+                5_000_000, close.multiply(BigDecimal.valueOf(5_000_000)), "TEST", 1));
+        assertTrue(!new Ta4jScreeningEngine().analyze(bars).candidate());
     }
 
     @Test

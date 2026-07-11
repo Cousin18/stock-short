@@ -59,8 +59,9 @@ public final class AfterCloseAnalysisService {
 
     private List<Candidate> score(List<Candidate> candidates) {
         Map<String, Double> weights = new LinkedHashMap<>();
-        weights.put("trend", .20); weights.put("momentum", .15); weights.put("volume", .10); weights.put("volatility", .10);
-        weights.put("rsi", .10); weights.put("breakout", .10); weights.put("liquidity", .10); weights.put("drawdown", .15);
+        weights.put("trend", .15); weights.put("momentum", .12); weights.put("macd", .12); weights.put("volume", .08);
+        weights.put("volatility", .08); weights.put("rsi", .08); weights.put("breakout", .08); weights.put("liquidity", .08);
+        weights.put("drawdown", .12); weights.put("limitRisk", .09);
         return candidates.stream().map(candidate -> {
             var factors = new LinkedHashMap<>(candidate.signal().factors());
             factors.put("closePrice", candidate.close().doubleValue());
@@ -82,9 +83,9 @@ public final class AfterCloseAnalysisService {
 
     private static String label(String factor) {
         return switch (factor) {
-            case "trend" -> "趋势强度"; case "momentum" -> "动量"; case "volume" -> "量能";
+            case "trend" -> "趋势强度"; case "momentum" -> "动量"; case "macd" -> "MACD"; case "volume" -> "量能";
             case "volatility" -> "低波动"; case "rsi" -> "RSI状态"; case "breakout" -> "价格位置";
-            case "liquidity" -> "流动性"; case "drawdown" -> "回撤控制"; default -> factor;
+            case "liquidity" -> "流动性"; case "drawdown" -> "回撤控制"; case "limitRisk" -> "涨停与跳空风险"; default -> factor;
         };
     }
 
