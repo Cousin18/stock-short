@@ -1,0 +1,5 @@
+.worktrees/
+target/
+*.log
+.env
+raw-data/
