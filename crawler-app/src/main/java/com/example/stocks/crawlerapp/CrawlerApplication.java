@@ -27,10 +27,13 @@ public class CrawlerApplication {
     @Bean
     CrawlerPipeline crawlerPipeline(MarketDataRepository repository, WebClient.Builder webClient,
                                     @Value("${crawler.eastmoney.enabled:true}") boolean eastMoneyEnabled,
-                                    @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl) {
+                                    @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl,
+                                    @Value("${crawler.eastmoney.history-base-url:https://push2his.eastmoney.com}") String historyBaseUrl,
+                                    @Value("${crawler.eastmoney.history-concurrency:4}") int historyConcurrency) {
         if (eastMoneyEnabled) {
             var source = new EastMoneyMarketDataSource(webClient.baseUrl(baseUrl).build(),
-                    LocalDate.now(ZoneId.of("Asia/Shanghai")));
+                    webClient.clone().baseUrl(historyBaseUrl).build(),
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")), historyConcurrency);
             return new CrawlerPipeline(List.of(source), repository, .98);
         }
         return new CrawlerPipeline(List.of(new FailingMarketDataSource("MOCK_A"),

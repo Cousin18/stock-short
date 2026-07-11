@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.List;
 
 final class EastMoneyResponseParser {
     private final ObjectMapper mapper = new ObjectMapper();
@@ -30,6 +31,23 @@ final class EastMoneyResponseParser {
             return new EastMoneySnapshot(securities, bars);
         } catch (Exception e) {
             throw new IllegalArgumentException("invalid EastMoney response", e);
+        }
+    }
+
+    List<DailyBar> parseKlines(String json) {
+        try {
+            var data = mapper.readTree(json).path("data");
+            long id = Long.parseLong(data.path("code").asText());
+            var bars = new ArrayList<DailyBar>();
+            for (var line : data.path("klines")) {
+                var value = line.asText().split(",");
+                bars.add(new DailyBar(id, LocalDate.parse(value[0]), new BigDecimal(value[1]),
+                        new BigDecimal(value[3]), new BigDecimal(value[4]), new BigDecimal(value[2]),
+                        Long.parseLong(value[5]), new BigDecimal(value[6]), "EASTMONEY", 1));
+            }
+            return bars;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid EastMoney kline response", e);
         }
     }
 

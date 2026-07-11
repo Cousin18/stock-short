@@ -25,4 +25,20 @@ class EastMoneyResponseParserTest {
         assertEquals("600000", snapshot.securities().getFirst().symbol());
         assertEquals(10_500_000, snapshot.bars().getFirst().amount().longValueExact());
     }
+
+    @Test
+    void parsesHistoricalDailyKline() {
+        var response = """
+                {"data":{"code":"600000","klines":[
+                  "2026-07-09,10.00,10.50,11.00,9.80,1000000,10500000,0,0,0,0"
+                ]}}
+                """;
+
+        var bars = new EastMoneyResponseParser().parseKlines(response);
+
+        assertEquals(1, bars.size());
+        assertEquals(LocalDate.of(2026, 7, 9), bars.getFirst().tradeDate());
+        assertEquals(600000, bars.getFirst().securityId());
+        assertEquals(10_500_000, bars.getFirst().amount().longValueExact());
+    }
 }
