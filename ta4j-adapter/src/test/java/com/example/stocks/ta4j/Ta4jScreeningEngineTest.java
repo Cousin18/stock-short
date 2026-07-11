@@ -15,7 +15,7 @@ class Ta4jScreeningEngineTest {
     void scoresTrendingLiquidSeries() {
         var result = new Ta4jScreeningEngine().analyze(trendingBars(80));
         assertTrue(result.candidate());
-        assertEquals(java.util.Set.of("trend", "momentum", "volume", "volatility", "rsi", "breakout"),
+        assertEquals(java.util.Set.of("trend", "momentum", "volume", "volatility", "rsi", "breakout", "liquidity", "drawdown"),
                 result.factors().keySet());
         assertTrue(result.factors().values().stream().allMatch(Double::isFinite));
     }

@@ -26,6 +26,9 @@ class AfterCloseAnalysisServiceTest {
                     assertEquals("600000", results.getFirst().symbol());
                     assertEquals(1, results.getFirst().rank());
                     assertEquals(2, results.stream().map(ScreeningResult::score).distinct().count());
+                    assertEquals(25.8, results.getFirst().factors().get("closePrice"), .001);
+                    assertEquals(2, results.stream().map(ScreeningResult::reasons).distinct().count());
+                    org.junit.jupiter.api.Assertions.assertTrue(results.getFirst().reasons().contains("候选池"));
                     assertEquals(2, repo.saved.size());
                 }).verifyComplete();
     }

@@ -50,6 +50,9 @@ public final class Ta4jScreeningEngine {
         factors.put("volatility", -atr14.getValue(end).dividedBy(close.getValue(end)).doubleValue());
         factors.put("rsi", -Math.abs(rsi14.getValue(end).doubleValue() - 60));
         factors.put("breakout", close.getValue(end).dividedBy(high60.getValue(end)).doubleValue() - 1);
+        factors.put("liquidity", Math.log10(bars.stream().skip(Math.max(0, bars.size() - 20L))
+                .mapToDouble(bar -> bar.amount().doubleValue()).average().orElse(1)));
+        factors.put("drawdown", -maximumCloseDrawdown(bars));
         var candidate = close.getValue(end).isGreaterThan(sma20.getValue(end)) && trend > 0 && momentum > 0 && volumeRatio > 1;
         return new ScreeningSignal(candidate, factors, candidate ? "中期趋势向上、动量为正且成交量高于20日均量" : "趋势、动量或量价条件未满足");
     }
@@ -100,6 +103,16 @@ public final class Ta4jScreeningEngine {
             equity *= position.getGrossReturn().doubleValue();
             peak = Math.max(peak, equity);
             drawdown = Math.max(drawdown, (peak - equity) / peak);
+        }
+        return drawdown;
+    }
+
+    private static double maximumCloseDrawdown(List<DailyBar> bars) {
+        double peak = 0, drawdown = 0;
+        for (var bar : bars.subList(Math.max(0, bars.size() - 60), bars.size())) {
+            var close = bar.close().doubleValue();
+            peak = Math.max(peak, close);
+            drawdown = Math.max(drawdown, (peak - close) / peak);
         }
         return drawdown;
     }

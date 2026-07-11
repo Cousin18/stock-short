@@ -47,8 +47,8 @@ public final class AfterCloseAnalysisService {
                 .takeLast(config.historyBars()).collectList().filter(bars -> bars.size() >= 60)
                 .filter(bars -> maximumPrice == null || bars.getLast().close().compareTo(maximumPrice) < 0)
                 .filter(bars -> bars.stream().mapToDouble(b -> b.amount().doubleValue()).average().orElse(0) >= config.minimumAverageAmount())
-                .map(engine::analyze).filter(ScreeningSignal::candidate)
-                .map(signal -> new Candidate(security, 0, signal))
+                .map(bars -> new Candidate(security, 0, engine.analyze(bars), bars.getLast().close()))
+                .filter(candidate -> candidate.signal().candidate())
                 .onErrorResume(error -> Mono.empty());
     }
 
@@ -59,10 +59,33 @@ public final class AfterCloseAnalysisService {
 
     private List<Candidate> score(List<Candidate> candidates) {
         Map<String, Double> weights = new LinkedHashMap<>();
-        weights.put("trend", .25); weights.put("momentum", .20); weights.put("volume", .15);
-        weights.put("volatility", .15); weights.put("rsi", .10); weights.put("breakout", .15);
-        return candidates.stream().map(candidate -> new Candidate(candidate.security(), weights.entrySet().stream()
-                .mapToDouble(weight -> weight.getValue() * percentile(candidates, candidate, weight.getKey())).sum(), candidate.signal())).toList();
+        weights.put("trend", .20); weights.put("momentum", .15); weights.put("volume", .10); weights.put("volatility", .10);
+        weights.put("rsi", .10); weights.put("breakout", .10); weights.put("liquidity", .10); weights.put("drawdown", .15);
+        return candidates.stream().map(candidate -> {
+            var factors = new LinkedHashMap<>(candidate.signal().factors());
+            factors.put("closePrice", candidate.close().doubleValue());
+            var signal = new ScreeningSignal(true, factors, explain(candidates, candidate, weights));
+            var score = weights.entrySet().stream().mapToDouble(weight -> weight.getValue()
+                    * percentile(candidates, candidate, weight.getKey())).sum();
+            return new Candidate(candidate.security(), score, signal, candidate.close());
+        }).toList();
+    }
+
+    private static String explain(List<Candidate> candidates, Candidate candidate, Map<String, Double> weights) {
+        return weights.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<String, Double>>comparingDouble(entry ->
+                        entry.getValue() * percentile(candidates, candidate, entry.getKey())).reversed())
+                .limit(3).map(entry -> label(entry.getKey()) + "位于候选池前"
+                        + Math.max(1, Math.round(100 - percentile(candidates, candidate, entry.getKey()))) + "%")
+                .collect(java.util.stream.Collectors.joining("；"));
+    }
+
+    private static String label(String factor) {
+        return switch (factor) {
+            case "trend" -> "趋势强度"; case "momentum" -> "动量"; case "volume" -> "量能";
+            case "volatility" -> "低波动"; case "rsi" -> "RSI状态"; case "breakout" -> "价格位置";
+            case "liquidity" -> "流动性"; case "drawdown" -> "回撤控制"; default -> factor;
+        };
     }
 
     private static double percentile(List<Candidate> candidates, Candidate candidate, String factor) {
@@ -79,5 +102,5 @@ public final class AfterCloseAnalysisService {
                 c.security().name(), c.score(), ++rank[0], c.signal().factors(), c.signal().reasons())).toList();
     }
 
-    private record Candidate(Security security, double score, ScreeningSignal signal) {}
+    private record Candidate(Security security, double score, ScreeningSignal signal, BigDecimal close) {}
 }
