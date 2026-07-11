@@ -8,9 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import reactor.core.publisher.Mono;
-import reactor.core.publisher.Flux;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 @RestController
@@ -24,9 +22,7 @@ public final class CrawlerController {
                                      @RequestParam(defaultValue = "1") int historyDays) {
         if (historyDays < 1 || historyDays > 800) return Mono.error(new IllegalArgumentException("historyDays must be 1..800"));
         var start = tradeDate.minusDays(historyDays - 1L);
-        return Flux.range(0, historyDays).map(start::plusDays)
-                .filter(date -> date.getDayOfWeek() != DayOfWeek.SATURDAY && date.getDayOfWeek() != DayOfWeek.SUNDAY)
-                .concatMap(pipeline::collect).last().map(CrawlerJobResponse::from);
+        return pipeline.collectRange(start, tradeDate).last().map(CrawlerJobResponse::from);
     }
 
     record CrawlerJobResponse(String datasetVersion, LocalDate tradeDate, String status, int expectedCount, int actualCount) {

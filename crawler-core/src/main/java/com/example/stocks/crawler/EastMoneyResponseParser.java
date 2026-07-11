@@ -34,6 +34,14 @@ final class EastMoneyResponseParser {
         }
     }
 
+    int total(String json) {
+        try {
+            return mapper.readTree(json).path("data").path("total").asInt();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid EastMoney response", e);
+        }
+    }
+
     List<DailyBar> parseKlines(String json) {
         try {
             var data = mapper.readTree(json).path("data");

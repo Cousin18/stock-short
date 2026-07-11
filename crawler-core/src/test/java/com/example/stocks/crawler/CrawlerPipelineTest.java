@@ -11,6 +11,7 @@ import reactor.test.StepVerifier;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -33,6 +34,28 @@ class CrawlerPipelineTest {
         var pipeline = new CrawlerPipeline(List.of(new MockMarketDataSource("MOCK_BAD", true)), new RecordingSink(), 0.8);
         StepVerifier.create(pipeline.collect(LocalDate.of(2026, 7, 10)))
                 .assertNext(batch -> assertEquals(BatchStatus.REJECTED, batch.status())).verifyComplete();
+    }
+
+    @Test
+    void collectsHistoryRangeWithOneBulkSourceCall() {
+        var calls = new AtomicInteger();
+        var delegate = new MockMarketDataSource("MOCK", false);
+        MarketDataSource source = new MarketDataSource() {
+            public String sourceCode() { return delegate.sourceCode(); }
+            public Flux<Security> securities() { return delegate.securities(); }
+            public Flux<DailyBar> dailyBars(LocalDate date) { return delegate.dailyBars(date); }
+            public Flux<DailyBar> dailyBars(LocalDate from, LocalDate to) {
+                calls.incrementAndGet();
+                return Flux.concat(delegate.dailyBars(from), delegate.dailyBars(to));
+            }
+        };
+        var sink = new RecordingSink();
+        var pipeline = new CrawlerPipeline(List.of(source), sink, .8);
+
+        StepVerifier.create(pipeline.collectRange(LocalDate.of(2026, 7, 9), LocalDate.of(2026, 7, 10)))
+                .expectNextCount(2).verifyComplete();
+        assertEquals(1, calls.get());
+        assertEquals(4, sink.bars.size());
     }
 
     static final class RecordingSink implements MarketDataSink {

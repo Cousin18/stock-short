@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.LocalDate;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
 
@@ -32,11 +33,13 @@ public class CrawlerApplication {
                                     @Value("${crawler.eastmoney.enabled:true}") boolean eastMoneyEnabled,
                                     @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl,
                                     @Value("${crawler.eastmoney.history-base-url:https://push2his.eastmoney.com}") String historyBaseUrl,
-                                    @Value("${crawler.eastmoney.history-concurrency:4}") int historyConcurrency) {
+                                    @Value("${crawler.eastmoney.history-concurrency:4}") int historyConcurrency,
+                                    @Value("${crawler.eastmoney.request-interval-ms:250}") long requestIntervalMs) {
         if (eastMoneyEnabled) {
             var source = new EastMoneyMarketDataSource(webClient.baseUrl(baseUrl).build(),
                     webClient.clone().baseUrl(historyBaseUrl).build(),
-                    LocalDate.now(ZoneId.of("Asia/Shanghai")), historyConcurrency);
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")), historyConcurrency,
+                    Duration.ofMillis(requestIntervalMs));
             return new CrawlerPipeline(List.of(source), repository, .98);
         }
         return new CrawlerPipeline(List.of(new FailingMarketDataSource("MOCK_A"),

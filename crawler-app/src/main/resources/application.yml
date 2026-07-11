@@ -20,6 +20,7 @@ crawler:
     base-url: ${EASTMONEY_BASE_URL:https://82.push2.eastmoney.com}
     history-base-url: ${EASTMONEY_HISTORY_BASE_URL:https://push2his.eastmoney.com}
     history-concurrency: ${EASTMONEY_HISTORY_CONCURRENCY:4}
+    request-interval-ms: ${EASTMONEY_REQUEST_INTERVAL_MS:250}
   schedule:
     enabled: ${CRAWLER_SCHEDULE_ENABLED:false}
     cron: ${CRAWLER_SCHEDULE_CRON:0 30 16 * * MON-FRI}

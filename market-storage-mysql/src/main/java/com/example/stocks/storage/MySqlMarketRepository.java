@@ -57,8 +57,8 @@ public final class MySqlMarketRepository implements MarketDataRepository {
         return db.sql("SELECT * FROM security WHERE board='MAIN' AND market IN ('SSE','SZSE') AND listed=TRUE AND risk_warning=FALSE")
                 .map((row, meta) -> new Security(row.get("id", Long.class), row.get("symbol", String.class),
                         row.get("name", String.class), Market.valueOf(row.get("market", String.class)),
-                        Board.valueOf(row.get("board", String.class)), Boolean.TRUE.equals(row.get("risk_warning", Boolean.class)),
-                        Boolean.TRUE.equals(row.get("listed", Boolean.class)), row.get("listed_on", LocalDate.class))).all();
+                        Board.valueOf(row.get("board", String.class)), databaseBoolean(row.get("risk_warning", Byte.class)),
+                        databaseBoolean(row.get("listed", Byte.class)), row.get("listed_on", LocalDate.class))).all();
     }
 
     @Override
@@ -80,8 +80,31 @@ public final class MySqlMarketRepository implements MarketDataRepository {
                 .bind("date", tradeDate).map((r, m) -> new DatasetBatch(r.get("id", Long.class),
                         r.get("dataset_version", String.class), r.get("trade_date", LocalDate.class),
                         BatchStatus.valueOf(r.get("status", String.class)), r.get("expected_count", Integer.class),
-                        r.get("actual_count", Integer.class), instant(r.get("created_at", LocalDateTime.class)))).one();
+                r.get("actual_count", Integer.class), instant(r.get("created_at", LocalDateTime.class)))).one();
     }
+
+    @Override
+    public Mono<Boolean> hasSufficientHistory(LocalDate tradeDate, int minimumBars, double minimumCoverage) {
+        return db.sql("""
+                SELECT totals.target_count, covered.covered_count
+                FROM (SELECT COUNT(*) target_count FROM security
+                      WHERE board='MAIN' AND market IN ('SSE','SZSE') AND listed=TRUE AND risk_warning=FALSE) totals
+                CROSS JOIN (SELECT COUNT(*) covered_count FROM (
+                    SELECT b.security_id FROM market_daily_bar b JOIN security s ON s.id=b.security_id
+                    WHERE b.trade_date<=:date AND s.board='MAIN' AND s.market IN ('SSE','SZSE')
+                      AND s.listed=TRUE AND s.risk_warning=FALSE
+                    GROUP BY b.security_id HAVING COUNT(DISTINCT b.trade_date)>=:bars
+                ) histories) covered
+                """).bind("date", tradeDate).bind("bars", minimumBars)
+                .map((row, meta) -> sufficientHistory(row.get("target_count", Long.class),
+                        row.get("covered_count", Long.class), minimumCoverage)).one();
+    }
+
+    static boolean sufficientHistory(long targetCount, long coveredCount, double minimumCoverage) {
+        return targetCount > 0 && (double) coveredCount / targetCount >= minimumCoverage;
+    }
+
+    static boolean databaseBoolean(Number value) { return value != null && value.intValue() != 0; }
 
     @Override
     public Mono<Void> saveResults(Flux<ScreeningResult> results) {

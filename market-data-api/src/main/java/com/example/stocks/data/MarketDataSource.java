@@ -10,4 +10,7 @@ public interface MarketDataSource {
     String sourceCode();
     Flux<Security> securities();
     Flux<DailyBar> dailyBars(LocalDate tradeDate);
+    default Flux<DailyBar> dailyBars(LocalDate from, LocalDate to) {
+        return Flux.fromStream(from.datesUntil(to.plusDays(1))).concatMap(this::dailyBars);
+    }
 }

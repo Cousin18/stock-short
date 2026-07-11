@@ -9,7 +9,10 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.List;
 
 public final class CrawlerPipeline {
@@ -25,24 +28,43 @@ public final class CrawlerPipeline {
     }
 
     public Mono<DatasetBatch> collect(LocalDate tradeDate) {
-        return Flux.fromIterable(sources).concatMap(source -> collect(source, tradeDate).onErrorResume(e -> Mono.empty())).next()
+        return collectRange(tradeDate, tradeDate).next()
                 .switchIfEmpty(Mono.error(new IllegalStateException("all market data sources failed")));
     }
 
-    private Mono<DatasetBatch> collect(MarketDataSource source, LocalDate date) {
-        return Mono.zip(source.securities().collectList(), source.dailyBars(date).collectList()).flatMap(data -> {
+    public Flux<DatasetBatch> collectRange(LocalDate from, LocalDate to) {
+        return Flux.fromIterable(sources)
+                .concatMap(source -> collectRange(source, from, to).collectList().onErrorResume(e -> Mono.empty()))
+                .next().flatMapMany(Flux::fromIterable)
+                .switchIfEmpty(Flux.error(new IllegalStateException("all market data sources failed")));
+    }
+
+    private Flux<DatasetBatch> collectRange(MarketDataSource source, LocalDate from, LocalDate to) {
+        return Mono.zip(source.securities().collectList(), source.dailyBars(from, to).collectList()).flatMapMany(data -> {
             var securities = data.getT1();
             var bars = data.getT2();
-            var valid = bars.stream().allMatch(bar -> validator.validate(bar).valid());
             var expected = (int) securities.stream().filter(validator::isTarget).count();
-            var coverage = expected == 0 ? 0 : (double) bars.size() / expected;
-            var status = valid && coverage >= minimumCoverage ? BatchStatus.PUBLISHED : BatchStatus.REJECTED;
-            var version = date + "-" + source.sourceCode() + "-R1";
-            var batch = new DatasetBatch(0, version, date, status, expected, bars.size(), Instant.now());
-            if (status == BatchStatus.REJECTED) return sink.saveBatch(batch);
+            Map<LocalDate, List<com.example.stocks.domain.DailyBar>> byDate = bars.stream()
+                    .collect(Collectors.groupingBy(com.example.stocks.domain.DailyBar::tradeDate));
             return sink.saveSecurities(Flux.fromIterable(securities))
-                    .then(sink.saveDailyBars(Flux.fromIterable(bars)))
-                    .then(sink.saveBatch(batch));
+                    .thenMany(Flux.fromStream(from.datesUntil(to.plusDays(1)))
+                            .filter(CrawlerPipeline::weekday)
+                            .concatMap(date -> publish(source, date, expected, byDate.getOrDefault(date, List.of()))));
         });
+    }
+
+    private Mono<DatasetBatch> publish(MarketDataSource source, LocalDate date, int expected,
+                                       List<com.example.stocks.domain.DailyBar> bars) {
+        var valid = bars.stream().allMatch(bar -> validator.validate(bar).valid());
+        var coverage = expected == 0 ? 0 : (double) bars.size() / expected;
+        var status = valid && coverage >= minimumCoverage ? BatchStatus.PUBLISHED : BatchStatus.REJECTED;
+        var batch = new DatasetBatch(0, date + "-" + source.sourceCode() + "-R1", date, status,
+                expected, bars.size(), Instant.now());
+        if (status == BatchStatus.REJECTED) return sink.saveBatch(batch);
+        return sink.saveDailyBars(Flux.fromIterable(bars)).then(sink.saveBatch(batch));
+    }
+
+    private static boolean weekday(LocalDate date) {
+        return date.getDayOfWeek() != DayOfWeek.SATURDAY && date.getDayOfWeek() != DayOfWeek.SUNDAY;
     }
 }

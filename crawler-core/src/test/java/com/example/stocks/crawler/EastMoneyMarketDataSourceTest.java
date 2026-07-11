@@ -13,6 +13,39 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class EastMoneyMarketDataSourceTest {
     @Test
+    void retriesSnapshotPageTwice() {
+        var requests = new AtomicInteger();
+        var webClient = WebClient.builder().exchangeFunction(request -> {
+            if (requests.incrementAndGet() < 3) return Mono.error(new IllegalStateException("network"));
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json")
+                    .body("{\"data\":{\"total\":1,\"diff\":[{\"f12\":\"600000\",\"f14\":\"浦发银行\",\"f2\":10.5,\"f17\":10,\"f15\":11,\"f16\":9.8,\"f5\":100,\"f6\":1050}]}}").build());
+        }).build();
+
+        assertEquals(1, new EastMoneyMarketDataSource(webClient, LocalDate.of(2026, 7, 10)).securities().count().block());
+        assertEquals(3, requests.get());
+    }
+
+    @Test
+    void loadsEverySnapshotPageReportedByEastMoney() {
+        var requests = new AtomicInteger();
+        var webClient = WebClient.builder().exchangeFunction(request -> {
+            requests.incrementAndGet();
+            var secondPage = request.url().getQuery().contains("pn=2");
+            var quote = secondPage
+                    ? "{\"f12\":\"000001\",\"f14\":\"平安银行\",\"f2\":12.8,\"f17\":12,\"f15\":13,\"f16\":11.5,\"f5\":200,\"f6\":2500}"
+                    : "{\"f12\":\"600000\",\"f14\":\"浦发银行\",\"f2\":10.5,\"f17\":10,\"f15\":11,\"f16\":9.8,\"f5\":100,\"f6\":1050}";
+            var body = "{\"data\":{\"total\":101,\"diff\":[" + quote + "]}}";
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json")
+                    .body(body).build());
+        }).build();
+
+        var securities = new EastMoneyMarketDataSource(webClient, LocalDate.of(2026, 7, 10)).securities().collectList().block();
+
+        assertEquals(2, securities.size());
+        assertEquals(2, requests.get());
+    }
+
+    @Test
     void sharesOneSnapshotRequestBetweenSecuritiesAndBars() {
         var requests = new AtomicInteger();
         var body = """
@@ -54,5 +87,43 @@ class EastMoneyMarketDataSourceTest {
 
         assertEquals(2, source.dailyBars(LocalDate.of(2026, 7, 9)).count().block());
         assertEquals(3, requests.get());
+    }
+
+    @Test
+    void loadsDateRangeWithOneRequestPerSecurity() {
+        var requests = new AtomicInteger();
+        var webClient = WebClient.builder().exchangeFunction(request -> {
+            requests.incrementAndGet();
+            var body = request.url().getPath().contains("clist")
+                    ? "{\"data\":{\"total\":2,\"diff\":[{\"f12\":\"600000\",\"f14\":\"浦发银行\",\"f2\":10.5,\"f17\":10,\"f15\":11,\"f16\":9.8,\"f5\":100,\"f6\":1050},{\"f12\":\"000001\",\"f14\":\"平安银行\",\"f2\":12.8,\"f17\":12,\"f15\":13,\"f16\":11.5,\"f5\":200,\"f6\":2500}]}}"
+                    : request.url().getQuery().contains("1.600000")
+                        ? "{\"data\":{\"code\":\"600000\",\"klines\":[\"2026-07-08,10,10.2,10.3,9.9,100,1020\",\"2026-07-09,10.2,10.5,11,10,110,1155\"]}}"
+                        : "{\"data\":{\"code\":\"000001\",\"klines\":[\"2026-07-08,12,12.2,12.3,11.9,200,2440\",\"2026-07-09,12.2,12.8,13,12,210,2688\"]}}";
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json").body(body).build());
+        }).build();
+        var source = new EastMoneyMarketDataSource(webClient, LocalDate.of(2026, 7, 10));
+
+        assertEquals(4, source.dailyBars(LocalDate.of(2026, 7, 8), LocalDate.of(2026, 7, 9)).count().block());
+        assertEquals(3, requests.get());
+    }
+
+    @Test
+    void isolatesOneSecurityAfterThreeFailedAttempts() {
+        var requests = new AtomicInteger();
+        var webClient = WebClient.builder().exchangeFunction(request -> {
+            requests.incrementAndGet();
+            if (request.url().getPath().contains("clist")) {
+                return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json").body(
+                        "{\"data\":{\"total\":2,\"diff\":[{\"f12\":\"600000\",\"f14\":\"浦发银行\",\"f2\":10.5,\"f17\":10,\"f15\":11,\"f16\":9.8,\"f5\":100,\"f6\":1050},{\"f12\":\"000001\",\"f14\":\"平安银行\",\"f2\":12.8,\"f17\":12,\"f15\":13,\"f16\":11.5,\"f5\":200,\"f6\":2500}]}}"
+                ).build());
+            }
+            if (request.url().getQuery().contains("1.600000")) return Mono.error(new IllegalStateException("network"));
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json")
+                    .body("{\"data\":{\"code\":\"000001\",\"klines\":[\"2026-07-09,12,12.8,13,11.5,200,2500\"]}}").build());
+        }).build();
+        var source = new EastMoneyMarketDataSource(webClient, LocalDate.of(2026, 7, 10));
+
+        assertEquals(1, source.dailyBars(LocalDate.of(2026, 7, 9)).count().block());
+        assertEquals(5, requests.get());
     }
 }
