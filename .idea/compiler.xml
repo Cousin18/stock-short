@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile name="Maven default annotation processors profile" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <module name="market-data-api" />
+        <module name="analysis-core" />
+        <module name="market-domain" />
+        <module name="market-storage-mysql" />
+        <module name="crawler-core" />
+        <module name="ta4j-adapter" />
+        <module name="crawler-app" />
+        <module name="screening-app" />
+      </profile>
+    </annotationProcessing>
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="analysis-core" options="-parameters" />
+      <module name="crawler-app" options="-parameters" />
+      <module name="crawler-core" options="-parameters" />
+      <module name="market-data-api" options="-parameters" />
+      <module name="market-domain" options="-parameters" />
+      <module name="market-storage-mysql" options="-parameters" />
+      <module name="screening-app" options="-parameters" />
+      <module name="ta4j-adapter" options="-parameters" />
+    </option>
+  </component>
+</project>
