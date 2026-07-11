@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>A股主板盘后筛选</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header><div><small>AFTER CLOSE · T+1</small><h1>A股主板盘后筛选</h1></div><span id="status">系统待命</span></header>
+<main>
+  <section class="hero"><div><p>目标交易日</p><input id="tradeDate" type="date"></div><div><p>分析批次 ID</p><input id="runId" type="number" value="1" min="1"></div></section>
+  <div class="grid">
+    <article><b>01</b><h2>数据采集</h2><p>按优先级调用多数据源，校验后发布不可变数据集。</p><button id="collect">启动采集</button></article>
+    <article><b>02</b><h2>数据质量</h2><p id="quality">尚无批次结果</p><div class="meter"><i id="coverage"></i></div></article>
+    <article><b>03</b><h2>观察池</h2><p>执行主板过滤、TA4J 指标和多因子评分。</p><button id="analyze">运行盘后分析</button></article>
+    <article><b>04</b><h2>策略回测</h2><p>按 T 日信号、T+1 开盘成交模型计算。</p><button id="backtest">回测首只股票</button></article>
+  </div>
+  <section class="results"><div class="title"><h2>次日观察池</h2><span id="count">0 只</span></div>
+    <table><thead><tr><th>排名</th><th>代码</th><th>名称</th><th>评分</th><th>入池原因</th></tr></thead><tbody id="rows"><tr><td colspan="5">等待分析</td></tr></tbody></table>
+  </section>
+  <pre id="output">操作日志将在这里显示</pre>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

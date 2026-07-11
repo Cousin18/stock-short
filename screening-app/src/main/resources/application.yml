@@ -1,0 +1,14 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: stock-screening
+  r2dbc:
+    url: ${R2DBC_URL:r2dbc:mysql://localhost:3306/stock_screening}
+    username: ${DB_USER:stock}
+    password: ${DB_PASSWORD:stock}
+  flyway:
+    url: ${JDBC_URL:jdbc:mysql://localhost:3306/stock_screening}
+    user: ${DB_USER:stock}
+    password: ${DB_PASSWORD:stock}
+management.endpoints.web.exposure.include: health,info,metrics
