@@ -13,10 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class Ta4jScreeningEngineTest {
     @Test
     void scoresTrendingLiquidSeries() {
-        var result = new Ta4jScreeningEngine().analyze(trendingBars(30));
+        var result = new Ta4jScreeningEngine().analyze(trendingBars(80));
         assertTrue(result.candidate());
-        assertTrue(result.factors().get("trend") > 0);
-        assertTrue(result.factors().get("volume") > 0);
+        assertEquals(java.util.Set.of("trend", "momentum", "volume", "volatility", "rsi", "breakout"),
+                result.factors().keySet());
+        assertTrue(result.factors().values().stream().allMatch(Double::isFinite));
     }
 
     @Test

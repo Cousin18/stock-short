@@ -7,7 +7,11 @@ import org.ta4j.core.backtest.SlippageExecutionModel;
 import org.ta4j.core.analysis.cost.LinearTransactionCostModel;
 import org.ta4j.core.analysis.cost.ZeroCostModel;
 import org.ta4j.core.indicators.averages.SMAIndicator;
+import org.ta4j.core.indicators.ATRIndicator;
+import org.ta4j.core.indicators.ROCIndicator;
+import org.ta4j.core.indicators.RSIIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.HighestValueIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
 import org.ta4j.core.rules.BooleanRule;
 import org.ta4j.core.rules.OverIndicatorRule;
@@ -23,23 +27,31 @@ public final class Ta4jScreeningEngine {
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
     public ScreeningSignal analyze(List<DailyBar> bars) {
-        if (bars.size() < 20) return new ScreeningSignal(false, java.util.Map.of(), "历史数据不足20根");
+        if (bars.size() < 60) return new ScreeningSignal(false, java.util.Map.of(), "历史数据不足60根");
         var series = series(bars);
         var close = new ClosePriceIndicator(series);
         var volume = new VolumeIndicator(series);
         var sma5 = new SMAIndicator(close, 5);
         var sma20 = new SMAIndicator(close, 20);
+        var sma60 = new SMAIndicator(close, 60);
         var volume20 = new SMAIndicator(volume, 20);
+        var roc20 = new ROCIndicator(close, 20);
+        var rsi14 = new RSIIndicator(close, 14);
+        var atr14 = new ATRIndicator(series, 14);
+        var high60 = new HighestValueIndicator(close, 60);
         var end = series.getEndIndex();
-        var trend = close.getValue(end).minus(sma20.getValue(end)).dividedBy(sma20.getValue(end)).doubleValue();
-        var momentum = sma5.getValue(end).minus(sma20.getValue(end)).dividedBy(sma20.getValue(end)).doubleValue();
+        var trend = sma20.getValue(end).minus(sma60.getValue(end)).dividedBy(sma60.getValue(end)).doubleValue();
+        var momentum = roc20.getValue(end).doubleValue();
         var volumeRatio = volume.getValue(end).dividedBy(volume20.getValue(end)).doubleValue();
         var factors = new LinkedHashMap<String, Double>();
         factors.put("trend", trend);
         factors.put("momentum", momentum);
         factors.put("volume", volumeRatio - 1);
-        var candidate = trend > 0 && momentum > 0 && volumeRatio > 1;
-        return new ScreeningSignal(candidate, factors, candidate ? "收盘价与短均线位于20日均线上方，成交量高于20日均量" : "趋势或量价条件未满足");
+        factors.put("volatility", -atr14.getValue(end).dividedBy(close.getValue(end)).doubleValue());
+        factors.put("rsi", -Math.abs(rsi14.getValue(end).doubleValue() - 60));
+        factors.put("breakout", close.getValue(end).dividedBy(high60.getValue(end)).doubleValue() - 1);
+        var candidate = close.getValue(end).isGreaterThan(sma20.getValue(end)) && trend > 0 && momentum > 0 && volumeRatio > 1;
+        return new ScreeningSignal(candidate, factors, candidate ? "中期趋势向上、动量为正且成交量高于20日均量" : "趋势、动量或量价条件未满足");
     }
 
     public BacktestResult backtestAlwaysEnterAndExit(List<DailyBar> bars) {
@@ -49,12 +61,18 @@ public final class Ta4jScreeningEngine {
     }
 
     public BacktestResult backtestTrendStrategy(List<DailyBar> bars) {
-        if (bars.size() < 20) throw new IllegalArgumentException("at least twenty bars are required");
+        if (bars.size() < 60) throw new IllegalArgumentException("at least sixty bars are required");
         var series = series(bars);
         var close = new ClosePriceIndicator(series);
         var sma5 = new SMAIndicator(close, 5);
         var sma20 = new SMAIndicator(close, 20);
-        var strategy = new BaseStrategy("trend-volume-v1", new OverIndicatorRule(sma5, sma20),
+        var sma60 = new SMAIndicator(close, 60);
+        var volume = new VolumeIndicator(series);
+        var volume20 = new SMAIndicator(volume, 20);
+        var roc5 = new ROCIndicator(close, 5);
+        var entry = new OverIndicatorRule(close, sma20).and(new OverIndicatorRule(sma20, sma60))
+                .and(new OverIndicatorRule(roc5, 0)).and(new OverIndicatorRule(volume, volume20));
+        var strategy = new BaseStrategy("multifactor-v2", entry,
                 new CrossedDownIndicatorRule(sma5, sma20), 20);
         return runBacktest(series, strategy);
     }

@@ -21,6 +21,14 @@ class ScreeningApiTest {
     }
 
     @Test
+    void rejectsNonPositiveMaximumPrice() {
+        WebTestClient.bindToController(new ScreeningController(new Repo(null), null))
+                .controllerAdvice(new ApiErrorHandler()).build().post()
+                .uri("/api/analysis-runs?runId=1&tradeDate=2026-07-10&maxPrice=0").exchange()
+                .expectStatus().isBadRequest().expectBody().jsonPath("$.code").isEqualTo("INVALID_REQUEST");
+    }
+
+    @Test
     void returnsObservationPoolByRun() {
         var result = new ScreeningResult(9, 1, "600000", "浦发银行", 88.5, 1, Map.of("trend", .1), "趋势向上");
         WebTestClient.bindToController(new ScreeningController(new Repo(result), null)).build().get()

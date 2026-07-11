@@ -19,24 +19,32 @@ class AfterCloseAnalysisServiceTest {
     @Test
     void filtersNonMainBoardIsolatesFailuresAndRanksCandidates() {
         var repo = new FakeRepository();
-        var service = new AfterCloseAnalysisService(repo, new AnalysisConfig(20, 10, 2, 100_000));
+        var service = new AfterCloseAnalysisService(repo, new AnalysisConfig(80, 10, 2, 100_000));
         StepVerifier.create(service.run(7L, LocalDate.of(2026, 7, 10), "D1").collectList())
                 .assertNext(results -> {
-                    assertEquals(1, results.size());
+                    assertEquals(2, results.size());
                     assertEquals("600000", results.getFirst().symbol());
                     assertEquals(1, results.getFirst().rank());
-                    assertEquals(1, repo.saved.size());
+                    assertEquals(2, results.stream().map(ScreeningResult::score).distinct().count());
+                    assertEquals(2, repo.saved.size());
                 }).verifyComplete();
+    }
+
+    @Test
+    void excludesCloseEqualToMaximumPrice() {
+        var service = new AfterCloseAnalysisService(new FakeRepository(), new AnalysisConfig(80, 10, 2, 100_000));
+        StepVerifier.create(service.run(8L, LocalDate.of(2026, 7, 10), "D1", BigDecimal.valueOf(17.9)))
+                .verifyComplete();
     }
 
     static final class FakeRepository implements MarketDataRepository {
         final List<ScreeningResult> saved = new ArrayList<>();
         public Flux<Security> findTargetSecurities() { return Flux.just(
                 security(1, "600000", Board.MAIN, false), security(2, "000001", Board.MAIN, false),
-                security(3, "300001", Board.CHINEXT, false)); }
+                security(3, "300001", Board.CHINEXT, false), security(4, "600004", Board.MAIN, false)); }
         public Flux<DailyBar> findDailyBars(long id, LocalDate from, LocalDate to, String version) {
-            if (id == 2) return Flux.error(new IllegalStateException("broken stock data"));
-            return Flux.fromIterable(bars(id, 30));
+            if (id == 4) return Flux.error(new IllegalStateException("broken stock data"));
+            return Flux.fromIterable(bars(id, 80));
         }
         public Mono<Void> saveResults(Flux<ScreeningResult> values) { return values.doOnNext(saved::add).then(); }
         public Mono<Void> saveSecurities(Flux<Security> securities) { return securities.then(); }
@@ -53,7 +61,7 @@ class AfterCloseAnalysisServiceTest {
     private static List<DailyBar> bars(long id, int count) {
         var result = new ArrayList<DailyBar>();
         for (int i = 0; i < count; i++) {
-            var close = BigDecimal.valueOf(10 + i * .2);
+            var close = BigDecimal.valueOf(10 + i * (id == 1 ? .2 : .1));
             result.add(new DailyBar(id, LocalDate.of(2026, 1, 1).plusDays(i), close, close.add(BigDecimal.ONE),
                     close.subtract(BigDecimal.ONE), close, 1_000_000 + i * 50_000L,
                     close.multiply(BigDecimal.valueOf(1_000_000)), "TEST", 1));

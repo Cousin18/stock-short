@@ -11,6 +11,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.Map;
 
 @RestController
@@ -30,20 +31,26 @@ public final class ScreeningController {
 
     @PostMapping("/api/analysis-runs")
     Flux<ScreeningResult> run(@RequestParam long runId,
-                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate) {
+                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tradeDate,
+                              @RequestParam(required = false) BigDecimal maxPrice) {
+        if (maxPrice != null && maxPrice.signum() <= 0) return Flux.error(new IllegalArgumentException("maxPrice must be positive"));
         return repository.findPublishedBatch(tradeDate)
                 .switchIfEmpty(reactor.core.publisher.Mono.error(new IllegalStateException("published dataset not found")))
-                .flatMap(batch -> repository.hasSufficientHistory(tradeDate, 20, .98)
+                .flatMap(batch -> repository.hasSufficientHistory(tradeDate, 60, .98)
                         .filter(Boolean::booleanValue)
                         .switchIfEmpty(reactor.core.publisher.Mono.error(new IllegalStateException("insufficient market history")))
                         .thenReturn(batch))
                 .flatMapMany(batch -> {
-                    var run = new AnalysisRun(runId, tradeDate, batch.version(), "trend-volume-v1",
+                    var run = new AnalysisRun(runId, tradeDate, batch.version(), "multifactor-v2",
                             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "RUNNING", Instant.now());
-                    return repository.saveAnalysisRun(run).thenMany(analysis.run(runId, tradeDate, batch.version()))
+                    return repository.saveAnalysisRun(run).thenMany(analysis.run(runId, tradeDate, batch.version(), maxPrice))
                             .collectList().flatMapMany(results -> repository.updateAnalysisRunStatus(runId, "SUCCEEDED")
                                     .thenMany(Flux.fromIterable(results)));
                 });
+    }
+
+    Flux<ScreeningResult> run(long runId, LocalDate tradeDate) {
+        return run(runId, tradeDate, null);
     }
 
     @GetMapping("/api/observation-pools/{runId}")

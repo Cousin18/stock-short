@@ -25,7 +25,7 @@ public final class BacktestController {
         return repository.findPublishedBatch(tradeDate)
                 .switchIfEmpty(Mono.error(new IllegalStateException("published dataset not found")))
                 .flatMap(batch -> repository.findDailyBars(securityId, tradeDate.minusYears(2), tradeDate, batch.version()).collectList())
-                .filter(bars -> bars.size() >= (mode.equals("execution-check") ? 3 : 20))
+                .filter(bars -> bars.size() >= (mode.equals("execution-check") ? 3 : 60))
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("insufficient history")))
                 .map(bars -> mode.equals("execution-check") ? engine.backtestAlwaysEnterAndExit(bars) : engine.backtestTrendStrategy(bars));
     }
