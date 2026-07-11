@@ -2,13 +2,13 @@ package com.example.stocks.crawlerapp;
 
 import com.example.stocks.crawler.CrawlerPipeline;
 import com.example.stocks.data.MarketDataRepository;
+import com.example.stocks.domain.Market;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -29,10 +29,11 @@ final class AfterCloseScheduler {
     @Scheduled(cron = "${crawler.schedule.cron:0 30 16 * * MON-FRI}", zone = "Asia/Shanghai")
     Mono<Void> collectAfterClose() {
         var date = LocalDate.now(SHANGHAI);
-        if (date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY) return Mono.empty();
-        return repository.findLatestPublishedTradeDate().defaultIfEmpty(date.minusDays(1)).flatMap(last -> {
+        return repository.isTradingDay(Market.SSE, date).filter(Boolean::booleanValue).flatMap(ignored ->
+                repository.findLatestPublishedTradeDate().defaultIfEmpty(date.minusDays(1))).flatMap(last -> {
             if (!last.isBefore(date)) return Mono.empty();
-            return pipeline.collectRange(backfillStart(last, date, maximumBackfillDays), date).then();
+            return repository.findTradingDays(Market.SSE, backfillStart(last, date, maximumBackfillDays), date)
+                    .takeLast(maximumBackfillDays).concatMap(pipeline::collect).then();
         });
     }
 

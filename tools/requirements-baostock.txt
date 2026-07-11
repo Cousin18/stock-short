@@ -1,1 +1,2 @@
-baostock==0.8.9
+baostock==0.9.2
+PyMySQL==1.1.2

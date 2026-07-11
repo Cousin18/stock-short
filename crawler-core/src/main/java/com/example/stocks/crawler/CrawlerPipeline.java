@@ -12,7 +12,9 @@ import java.time.Instant;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 
 public final class CrawlerPipeline {
@@ -40,28 +42,44 @@ public final class CrawlerPipeline {
     }
 
     private Flux<DatasetBatch> collectRange(MarketDataSource source, LocalDate from, LocalDate to) {
-        return Mono.zip(source.securities().collectList(), source.dailyBars(from, to).collectList()).flatMapMany(data -> {
-            var securities = data.getT1();
-            var bars = data.getT2();
+        return source.securities().collectList().flatMapMany(securities -> {
             var expected = (int) securities.stream().filter(validator::isTarget).count();
-            Map<LocalDate, List<com.example.stocks.domain.DailyBar>> byDate = bars.stream()
-                    .collect(Collectors.groupingBy(com.example.stocks.domain.DailyBar::tradeDate));
             return sink.saveSecurities(Flux.fromIterable(securities))
-                    .thenMany(Flux.fromStream(from.datesUntil(to.plusDays(1)))
+                    .then(source.dailyBarBatches(from, to)
+                            .concatMap(bars -> saveValidBars(bars).thenReturn(bars))
+                            .collect(CollectionSummary::new, (summary, bars) -> bars.forEach(bar -> {
+                                var valid = validator.validate(bar).valid();
+                                if (valid) {
+                                    summary.counts.merge(bar.tradeDate(), 1, Integer::sum);
+                                    summary.bars.computeIfAbsent(bar.tradeDate(), ignored -> new ArrayList<>()).add(bar);
+                                }
+                                else summary.invalidDates.add(bar.tradeDate());
+                            })))
+                    .flatMapMany(summary -> Flux.fromStream(from.datesUntil(to.plusDays(1)))
                             .filter(CrawlerPipeline::weekday)
-                            .concatMap(date -> publish(source, date, expected, byDate.getOrDefault(date, List.of()))));
+                            .concatMap(date -> publish(source, date, expected,
+                                    summary.counts.getOrDefault(date, 0), !summary.invalidDates.contains(date),
+                                    summary.bars.getOrDefault(date, List.of()))));
         });
     }
 
+    private Mono<Void> saveValidBars(List<com.example.stocks.domain.DailyBar> bars) {
+        return sink.saveDailyBars(Flux.fromIterable(bars).filter(bar -> validator.validate(bar).valid()));
+    }
+
     private Mono<DatasetBatch> publish(MarketDataSource source, LocalDate date, int expected,
-                                       List<com.example.stocks.domain.DailyBar> bars) {
-        var valid = bars.stream().allMatch(bar -> validator.validate(bar).valid());
-        var coverage = expected == 0 ? 0 : (double) bars.size() / expected;
+                                       int actual, boolean valid, List<com.example.stocks.domain.DailyBar> bars) {
+        var coverage = expected == 0 ? 0 : (double) actual / expected;
         var status = valid && coverage >= minimumCoverage ? BatchStatus.PUBLISHED : BatchStatus.REJECTED;
         var batch = new DatasetBatch(0, date + "-" + source.sourceCode() + "-R1", date, status,
-                expected, bars.size(), Instant.now());
-        if (status == BatchStatus.REJECTED) return sink.saveBatch(batch);
-        return sink.saveDailyBars(Flux.fromIterable(bars)).then(sink.saveBatch(batch));
+                expected, actual, Instant.now());
+        return sink.publishBatch(batch, bars);
+    }
+
+    private static final class CollectionSummary {
+        private final Map<LocalDate, Integer> counts = new HashMap<>();
+        private final Map<LocalDate, List<com.example.stocks.domain.DailyBar>> bars = new HashMap<>();
+        private final java.util.Set<LocalDate> invalidDates = new HashSet<>();
     }
 
     private static boolean weekday(LocalDate date) {

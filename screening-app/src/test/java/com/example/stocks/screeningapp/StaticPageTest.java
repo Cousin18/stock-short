@@ -14,7 +14,6 @@ class StaticPageTest {
             assertTrue(html.contains("数据采集"));
             assertTrue(html.contains("数据质量"));
             assertTrue(html.contains("观察池"));
-            assertTrue(html.contains("策略回测"));
         }
     }
 }

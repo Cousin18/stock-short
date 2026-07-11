@@ -9,6 +9,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.LocalDate;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,6 +17,29 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class CrawlerPipelineTest {
+    @Test
+    void persistsCompletedBatchesBeforeTheWholeSourceCompletes() {
+        var delegate = new MockMarketDataSource("MOCK", false);
+        MarketDataSource source = new MarketDataSource() {
+            public String sourceCode() { return delegate.sourceCode(); }
+            public Flux<Security> securities() { return delegate.securities(); }
+            public Flux<DailyBar> dailyBars(LocalDate date) { return delegate.dailyBars(date); }
+            public Flux<DailyBar> dailyBars(LocalDate from, LocalDate to) {
+                return Flux.concat(delegate.dailyBars(from), Flux.never());
+            }
+            public Flux<List<DailyBar>> dailyBarBatches(LocalDate from, LocalDate to) {
+                return Flux.concat(delegate.dailyBars(from).collectList(), Mono.never());
+            }
+        };
+        var sink = new RecordingSink();
+
+        StepVerifier.create(new CrawlerPipeline(List.of(source), sink, .8).collectRange(
+                        LocalDate.of(2026, 7, 10), LocalDate.of(2026, 7, 10)))
+                .thenAwait(Duration.ofMillis(100)).thenCancel().verify();
+
+        assertEquals(2, sink.bars.size());
+    }
+
     @Test
     void fallsBackToSecondSourceAndPublishesValidBatch() {
         var date = LocalDate.of(2026, 7, 10);
@@ -26,6 +50,7 @@ class CrawlerPipelineTest {
         StepVerifier.create(pipeline.collect(date)).assertNext(batch -> {
             assertEquals(BatchStatus.PUBLISHED, batch.status());
             assertEquals("MOCK_B", sink.bars.getFirst().sourceCode());
+            assertEquals(2, sink.publishedBars.size());
         }).verifyComplete();
     }
 
@@ -60,8 +85,13 @@ class CrawlerPipelineTest {
 
     static final class RecordingSink implements MarketDataSink {
         final List<DailyBar> bars = new ArrayList<>();
+        final List<DailyBar> publishedBars = new ArrayList<>();
         public Mono<Void> saveSecurities(Flux<Security> securities) { return securities.then(); }
         public Mono<Void> saveDailyBars(Flux<DailyBar> values) { return values.doOnNext(bars::add).then(); }
         public Mono<DatasetBatch> saveBatch(DatasetBatch batch) { return Mono.just(batch); }
+        public Mono<DatasetBatch> publishBatch(DatasetBatch batch, List<DailyBar> values) {
+            publishedBars.addAll(values);
+            return Mono.just(batch);
+        }
     }
 }

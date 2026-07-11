@@ -1,7 +1,10 @@
 package com.example.stocks.crawler;
 
 import com.example.stocks.data.MarketDataSource;
-import com.example.stocks.domain.*;
+import com.example.stocks.domain.Board;
+import com.example.stocks.domain.DailyBar;
+import com.example.stocks.domain.Market;
+import com.example.stocks.domain.Security;
 import reactor.core.publisher.Flux;
 
 import java.math.BigDecimal;

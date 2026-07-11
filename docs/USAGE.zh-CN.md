@@ -1,26 +1,20 @@
 # A股盘后筛选系统使用手册
 
-## 1. 一次性初始化历史数据
+## 1. 使用 BaoStock 初始化和补齐历史数据
 
-BaoStock 只用于首次历史初始化。建议准备至少 500 个自然日，系统策略默认读取最近 300 根交易日 K 线。
+BaoStock 是历史日线主数据源，直接增量写入 MySQL，并提供成交额、换手率、交易状态和 ST 状态。建议准备至少 500 个自然日，系统策略默认读取最近 300 根交易日 K 线。
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r tools\requirements-baostock.txt
-.\.venv\Scripts\python.exe tools\baostock_bootstrap.py --start 2024-01-01 --end 2026-07-10 --output data\baostock
-```
-
-脚本每完成一只股票就更新 `completed.txt`。网络中断后重复执行相同命令即可续传。导出完成后启动爬虫导入 CSV：
-
-```powershell
 $env:DB_USER='root'
 $env:DB_PASSWORD='你的密码'
-$env:BAOSTOCK_BOOTSTRAP_DIR=(Resolve-Path 'data\baostock')
-java -jar crawler-app\target\crawler-app-0.1.0-SNAPSHOT.jar
-Invoke-RestMethod -Method Post 'http://localhost:8081/api/crawler/jobs?tradeDate=2026-07-10&historyDays=600'
+.\.venv\Scripts\python.exe tools\baostock_bootstrap.py --start 2024-01-01 --end 2026-07-10
 ```
 
-导入完成后停止爬虫，清除 `$env:BAOSTOCK_BOOTSTRAP_DIR`，再以东方财富日常模式启动。不要删除 CSV，必要时可重新导入。
+脚本每完成一只股票就立即提交事务。网络中断后重复执行相同命令，会从数据库中每只股票最后一个 `BAOSTOCK` 交易日继续，不生成 CSV。首次排查可附加 `--symbol sh.600519` 只验证一只股票。
+
+日常缺口补齐只需把 `--start` 设为希望检查的较早日期、`--end` 设为最新交易日；已有区间会自动跳过。东方财富仅作为可选的当日市值补充源，不影响历史指标分析。
 
 ## 2. 日常使用
 
@@ -43,7 +37,6 @@ java -jar screening-app\target\screening-app-0.1.0-SNAPSHOT.jar
 1. 交易日收盘后点击“启动采集”。页面只采当天增量。
 2. 数据质量显示 `PUBLISHED` 且覆盖率不低于 98% 后，点击“运行盘后分析”。
 3. 查看按评分降序排列的次日观察池。
-4. 回测用于评估策略，不代表次日必须买入；系统不执行实盘交易。
 
 启用定时任务后，工作日 16:30 自动采集。如果系统停机数日，下次任务会从数据库最后一个 `PUBLISHED` 日期的下一天自动补到当天，默认最多补 30 天。超过 30 天建议重新运行 BaoStock 初始化，避免东方财富限频。
 
@@ -87,11 +80,16 @@ java -jar screening-app\target\screening-app-0.1.0-SNAPSHOT.jar
 | `ANALYSIS_PARALLELISM` | 8 | TA4J 并行分析数 |
 | `ANALYSIS_MINIMUM_AVERAGE_AMOUNT` | 50000000 | 最低平均每日成交额 |
 | `CRAWLER_MAXIMUM_BACKFILL_DAYS` | 30 | 自动追补最大自然日数 |
-| `EASTMONEY_HISTORY_CONCURRENCY` | 4 | 东方财富历史请求并发数 |
-| `EASTMONEY_REQUEST_INTERVAL_MS` | 250 | 请求启动间隔；频繁限流时应调大 |
+| `EASTMONEY_HISTORY_CONCURRENCY` | 2 | 东方财富历史请求并发数 |
+| `EASTMONEY_REQUEST_INTERVAL_MS` | 800 | 全局最小请求间隔，系统会额外增加随机抖动 |
+| `EASTMONEY_COOKIE` | 空 | 浏览器会话 Cookie，过期后需更新 |
+| `EASTMONEY_PROXY_HOST` | 空 | 可选的可信固定 HTTP 代理地址；空值表示直连 |
+| `EASTMONEY_PROXY_PORT` | 0 | 固定代理端口 |
+| `EASTMONEY_PROXY_USERNAME` | 空 | 可选代理账号 |
+| `EASTMONEY_PROXY_PASSWORD` | 空 | 可选代理密码 |
 
-策略参数应先进行样本外回测再修改。观察池适合次日进一步观察，不应直接等同于买入指令。
+策略参数应先进行独立样本验证再修改。观察池适合次日进一步观察，不应直接等同于买入指令。
 
 ## 6. 当前未纳入的过滤项
 
-当前版本尚未过滤行业集中度、大盘趋势、涨停无法成交、公告事件和基本面风险。停牌股票通常因当日无 K 线而影响数据覆盖率。上述条件应在有明确回测证据后再增加，避免堆叠未经验证的规则。
+当前版本尚未过滤行业集中度、大盘趋势、涨停无法成交、公告事件和基本面风险。停牌股票通常因当日无 K 线而影响数据覆盖率。上述条件应在有明确验证证据后再增加，避免堆叠未经验证的规则。

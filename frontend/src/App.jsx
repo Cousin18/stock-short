@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { formatLocalDate, shiftIsoDate } from "./date.js";
 
-const INITIAL_BUSY = { collect: false, history: false, analysis: false, backtest: false };
-const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
-const decimal = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+const INITIAL_BUSY = { collect: false, history: false, analysis: false };
 
 function isAbort(error) {
   return error?.name === "AbortError";
@@ -47,17 +45,7 @@ function WorkflowCard({ number, code, title, description, children }) {
   );
 }
 
-function Metric({ label, value, field, warning = false }) {
-  return (
-    <div className={`metric${warning ? " metric-warning" : ""}`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{field}</small>
-    </div>
-  );
-}
-
-function ObservationTable({ rows, selectedId, hasAnalyzed, onSelect }) {
+function ObservationTable({ rows, hasAnalyzed }) {
   return (
     <section className="panel observation-panel" aria-labelledby="observation-title">
       <header className="panel-header">
@@ -69,23 +57,9 @@ function ObservationTable({ rows, selectedId, hasAnalyzed, onSelect }) {
           <thead><tr><th>排名</th><th>代码</th><th>名称</th><th>收盘价</th><th>评分</th><th>高分原因</th></tr></thead>
           <tbody>
             {rows.map((row) => {
-              const selected = row.securityId === selectedId;
               const closePrice = Number(row.factors?.closePrice);
-              const choose = () => onSelect(row.securityId);
               return (
-                <tr
-                  key={row.securityId}
-                  tabIndex="0"
-                  aria-selected={selected}
-                  className={selected ? "selected-row" : ""}
-                  onClick={choose}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      choose();
-                    }
-                  }}
-                >
+                <tr key={row.securityId}>
                   <td className="rank">{String(row.rank).padStart(2, "0")}</td>
                   <td className="symbol">{row.symbol}</td>
                   <td>{row.name}</td>
@@ -101,41 +75,8 @@ function ObservationTable({ rows, selectedId, hasAnalyzed, onSelect }) {
           </tbody>
         </table>
       </div>
-      <footer className="table-note">点击行或使用 Enter / Space 选择需要回测的股票。</footer>
+      <footer className="table-note">观察池仅展示筛选结果，后续交易判断请结合人工复核。</footer>
     </section>
-  );
-}
-
-function BacktestPanel({ selected, result, loading, onRun }) {
-  const metrics = result ? [
-    ["总收益", percent.format(result.totalReturn), "totalReturn", false],
-    ["最大回撤", percent.format(result.maximumDrawdown), "maximumDrawdown", true],
-    ["胜率", percent.format(result.winRate), "winRate", false],
-    ["交易次数", decimal.format(result.trades), "trades", false],
-    ["平均持有", decimal.format(result.averageHoldingBars), "averageHoldingBars", false],
-    ["拒绝信号率", percent.format(result.rejectedSignalRate), "rejectedSignalRate", true],
-  ] : [];
-
-  return (
-    <aside className="panel backtest-panel" aria-labelledby="backtest-title">
-      <header className="panel-header"><div><h2 id="backtest-title">策略回测</h2><span>T 日信号，T+1 开盘模型</span></div><b>{loading ? "运行中" : result ? "已完成" : "待运行"}</b></header>
-      <div className="backtest-body">
-        <div className="selection-card">
-          <div><strong>{selected ? `${selected.symbol} · ${selected.name}` : "尚未选择股票"}</strong><span>目标交易日沿用全局条件</span></div>
-          <button type="button" className="compact-primary" disabled={!selected || loading} onClick={onRun}>{loading ? "回测中" : "回测所选股票"}</button>
-        </div>
-        <div className="metrics-grid">
-          {(metrics.length ? metrics : [
-            ["总收益", "—", "totalReturn"], ["最大回撤", "—", "maximumDrawdown", true],
-            ["胜率", "—", "winRate"], ["交易次数", "—", "trades"],
-            ["平均持有", "—", "averageHoldingBars"], ["拒绝信号率", "—", "rejectedSignalRate", true],
-          ]).map(([label, value, field, warning]) => <Metric key={field} label={label} value={value} field={field} warning={warning} />)}
-        </div>
-        <div className="execution-detail">
-          {result ? `首次进场索引 ${result.firstEntryIndex} · 首次离场索引 ${result.firstExitIndex}` : "回测成功后展示真实指标；失败时保留上一次成功结果。"}
-        </div>
-      </div>
-    </aside>
   );
 }
 
@@ -150,15 +91,9 @@ export default function App() {
   const [historyState, setHistoryState] = useState("待运行");
   const [rows, setRows] = useState([]);
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
-  const [backtest, setBacktest] = useState(null);
   const historyController = useRef(null);
   const tradeDateEdited = useRef(false);
-  const tradeDateRef = useRef(tradeDate);
-  const selectedIdRef = useRef(null);
-  const backtestGeneration = useRef(0);
 
-  const selected = useMemo(() => rows.find((row) => row.securityId === selectedId) || null, [rows, selectedId]);
   const coverage = quality?.expectedCount > 0
     ? Math.min(100, Math.max(0, quality.actualCount / quality.expectedCount * 100))
     : 0;
@@ -168,8 +103,6 @@ export default function App() {
     api.latestDataset(controller.signal)
       .then((result) => {
         if (result?.tradeDate && !tradeDateEdited.current) {
-          tradeDateRef.current = result.tradeDate;
-          invalidateBacktest();
           setTradeDate(result.tradeDate);
         }
       })
@@ -239,75 +172,27 @@ export default function App() {
     }
   }
 
-  function invalidateBacktest() {
-    backtestGeneration.current += 1;
-    setBacktest(null);
-    setBusy((current) => current.backtest ? { ...current, backtest: false } : current);
-  }
-
   function changeTradeDate(event) {
     tradeDateEdited.current = true;
-    tradeDateRef.current = event.target.value;
-    invalidateBacktest();
     setTradeDate(event.target.value);
   }
 
   function analyze(event) {
     event.preventDefault();
-    invalidateBacktest();
     return execute("analysis", "分析中", async () => {
       const result = await api.analyze(runId, tradeDate, maxPrice);
       const nextRows = Array.isArray(result) ? result : [];
-      const nextSelectedId = nextRows[0]?.securityId ?? null;
-      invalidateBacktest();
       setRows(nextRows);
       setHasAnalyzed(true);
-      selectedIdRef.current = nextSelectedId;
-      setSelectedId(nextSelectedId);
       setStatus({ tone: "success", text: `分析完成 · ${nextRows.length} 只` });
     });
   }
 
-  function choose(securityId) {
-    selectedIdRef.current = securityId;
-    invalidateBacktest();
-    setSelectedId(securityId);
-  }
-
-  async function runBacktest() {
-    if (!selected) return;
-    const securityId = selected.securityId;
-    const symbol = selected.symbol;
-    const requestedTradeDate = tradeDate;
-    const token = ++backtestGeneration.current;
-    const isCurrent = () => (
-      backtestGeneration.current === token
-      && selectedIdRef.current === securityId
-      && tradeDateRef.current === requestedTradeDate
-    );
-    setBusy((current) => ({ ...current, backtest: true }));
-    setError(null);
-    setStatus({ tone: "running", text: "回测中" });
-    try {
-      const result = await api.backtest(securityId, requestedTradeDate);
-      if (!isCurrent()) return;
-      setBacktest(result);
-      setStatus({ tone: "success", text: `回测完成 · ${symbol}` });
-    } catch (requestError) {
-      if (!isAbort(requestError) && isCurrent()) {
-        setError(errorDetails(requestError, "回测失败"));
-        setStatus({ tone: "error", text: "回测失败" });
-      }
-    } finally {
-      if (isCurrent()) setBusy((current) => ({ ...current, backtest: false }));
-    }
-  }
-
   return (
     <main className="app-shell">
-      <div className="eyebrow">AFTER CLOSE · T+1 RESEARCH</div>
+      <div className="eyebrow">AFTER CLOSE · A-SHARE RESEARCH</div>
       <header className="app-header">
-        <div><h1>盘后筛选工作台</h1><p>完成数据采集、质量确认、盘后分析与策略回测的单页闭环。</p></div>
+        <div><h1>盘后筛选工作台</h1><p>完成数据采集、质量确认与盘后分析的单页闭环。</p></div>
         <div className={`status-pill status-${status.tone}`} aria-live="polite"><i />{status.text}</div>
       </header>
 
@@ -333,17 +218,13 @@ export default function App() {
         <WorkflowCard number="03" code="ANALYZE" title="盘后分析" description="执行主板过滤、TA4J 指标和多因子评分。">
           <div className="stage-actions"><span>{busy.analysis ? "分析中" : hasAnalyzed ? `已生成 ${rows.length} 只` : "等待运行"}</span><span>结果在下方展示</span></div>
         </WorkflowCard>
-        <WorkflowCard number="04" code="BACKTEST" title="策略回测" description="选择观察池股票并按 T+1 模型回测。">
-          <div className="stage-actions"><span>{selected ? selected.symbol : "未选择股票"}</span><span>{busy.backtest ? "回测中" : backtest ? "已完成" : "等待运行"}</span></div>
-        </WorkflowCard>
       </section>
 
       <section className="workspace-grid">
-        <ObservationTable rows={rows} selectedId={selectedId} hasAnalyzed={hasAnalyzed} onSelect={choose} />
-        <BacktestPanel selected={selected} result={backtest} loading={busy.backtest} onRun={runBacktest} />
+        <ObservationTable rows={rows} hasAnalyzed={hasAnalyzed} />
       </section>
 
-      <footer className="app-footer"><span>仅用于盘后研究与策略评估，不执行真实交易。</span><div><span className="legend success">成功</span><span className="legend warning">警告</span><span className="legend">待处理</span></div></footer>
+      <footer className="app-footer"><span>仅用于盘后研究，不执行真实交易。</span><div><span className="legend success">成功</span><span className="legend warning">警告</span><span className="legend">待处理</span></div></footer>
     </main>
   );
 }

@@ -1,11 +1,11 @@
 # A 股主板盘后筛选系统
 
-基于 Java 21、Spring WebFlux、MySQL/R2DBC 与 TA4J 的沪深主板盘后筛选系统。T 日收盘生成观察信号，回测按 T+1 日开盘成交。系统不执行真实交易。
+基于 Java 21、Spring WebFlux、MySQL/R2DBC 与 TA4J 的沪深主板盘后筛选系统。T 日收盘生成次日观察信号，系统不执行真实交易。
 
 ## 模块
 
 - `crawler-app`：多源采集、降级、校验、批次发布和定时调度，端口 8081。
-- `screening-app`：TA4J 筛选、评分、回测、观察池 API 和内置管理页，端口 8080。
+- `screening-app`：TA4J 筛选、评分、观察池 API 和内置管理页，端口 8080。
 - `market-data-api`：真实数据源必须实现的稳定 SPI。
 - `market-storage-mysql`：MySQL Flyway 迁移与响应式存储。
 
@@ -35,7 +35,6 @@ mvn -pl screening-app -am spring-boot:run
 Invoke-RestMethod -Method Post 'http://localhost:8081/api/crawler/jobs?tradeDate=2026-07-10&historyDays=90'
 Invoke-RestMethod -Method Post 'http://localhost:8080/api/analysis-runs?runId=1&tradeDate=2026-07-10'
 Invoke-RestMethod 'http://localhost:8080/api/observation-pools/1'
-Invoke-RestMethod -Method Post 'http://localhost:8080/api/backtests?securityId=1&tradeDate=2026-07-10'
 ```
 
 ## 接入真实数据源
@@ -57,7 +56,7 @@ Adapter 内部使用 `CrawlerHttpClient` 获得限速、超时类/429/5xx 分类
 - `CRAWLER_SCHEDULE_CRON`：采集 cron。
 - `app.dashboard-origin`：crawler API 允许的管理页 Origin。
 
-分析默认排除非沪深主板、ST、未上市、上市不足 120 天、历史少于 20 根和平均成交额不足的证券。生产阈值应在完成样本外回测后调整。
+分析默认排除非沪深主板、ST、未上市、上市不足 120 天、历史少于 20 根和平均成交额不足的证券。生产阈值应经过独立样本验证后调整。
 
 ## 验证
 

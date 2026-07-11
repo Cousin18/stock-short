@@ -1,11 +1,8 @@
 package com.example.stocks.ta4j;
 
 import com.example.stocks.domain.DailyBar;
-import org.ta4j.core.*;
-import org.ta4j.core.backtest.BarSeriesManager;
-import org.ta4j.core.backtest.SlippageExecutionModel;
-import org.ta4j.core.analysis.cost.LinearTransactionCostModel;
-import org.ta4j.core.analysis.cost.ZeroCostModel;
+import org.ta4j.core.BarSeries;
+import org.ta4j.core.BaseBarSeriesBuilder;
 import org.ta4j.core.indicators.averages.SMAIndicator;
 import org.ta4j.core.indicators.ATRIndicator;
 import org.ta4j.core.indicators.MACDIndicator;
@@ -14,9 +11,6 @@ import org.ta4j.core.indicators.RSIIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighestValueIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
-import org.ta4j.core.rules.BooleanRule;
-import org.ta4j.core.rules.OverIndicatorRule;
-import org.ta4j.core.rules.CrossedDownIndicatorRule;
 
 import java.time.Duration;
 import java.time.LocalTime;
@@ -28,95 +22,60 @@ public final class Ta4jScreeningEngine {
     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
     public ScreeningSignal analyze(List<DailyBar> bars) {
-        if (bars.size() < 60) return new ScreeningSignal(false, java.util.Map.of(), "历史数据不足60根");
+        if (bars.size() < 30) return new ScreeningSignal(false, java.util.Map.of(), "历史数据不足30根");
         var series = series(bars);
         var close = new ClosePriceIndicator(series);
         var volume = new VolumeIndicator(series);
         var sma5 = new SMAIndicator(close, 5);
+        var sma10 = new SMAIndicator(close, 10);
         var sma20 = new SMAIndicator(close, 20);
-        var sma60 = new SMAIndicator(close, 60);
-        var volume20 = new SMAIndicator(volume, 20);
-        var roc20 = new ROCIndicator(close, 20);
-        var rsi14 = new RSIIndicator(close, 14);
-        var atr14 = new ATRIndicator(series, 14);
+        var volume10 = new SMAIndicator(volume, 10);
+        var roc10 = new ROCIndicator(close, 10);
+        var rsi6 = new RSIIndicator(close, 6);
+        var atr10 = new ATRIndicator(series, 10);
         var macdHistogram = new MACDIndicator(close, 12, 26).getHistogram(9);
-        var high60 = new HighestValueIndicator(close, 60);
+        var high20 = new HighestValueIndicator(close, 20);
         var end = series.getEndIndex();
-        var trend = sma20.getValue(end).minus(sma60.getValue(end)).dividedBy(sma60.getValue(end)).doubleValue();
-        var momentum = roc20.getValue(end).doubleValue();
-        var volumeRatio = volume.getValue(end).dividedBy(volume20.getValue(end)).doubleValue();
+        var trend = sma5.getValue(end).minus(sma20.getValue(end)).dividedBy(sma20.getValue(end)).doubleValue();
+        var momentum = roc10.getValue(end).doubleValue();
+        var volumeRatio = volume.getValue(end).dividedBy(volume10.getValue(end)).doubleValue();
         var dailyChange = close.getValue(end).dividedBy(close.getValue(end - 1)).doubleValue() - 1;
         var openingGap = series.getBar(end).getOpenPrice().dividedBy(close.getValue(end - 1)).doubleValue() - 1;
+        var roc3 = close.getValue(end).dividedBy(close.getValue(end - 3)).doubleValue() - 1;
+        var atrRatio = atr10.getValue(end).dividedBy(close.getValue(end)).doubleValue();
+        var ma20Bias = close.getValue(end).dividedBy(sma20.getValue(end)).doubleValue() - 1;
         var factors = new LinkedHashMap<String, Double>();
         factors.put("trend", trend);
         factors.put("momentum", momentum);
         factors.put("macd", macdHistogram.getValue(end).dividedBy(close.getValue(end)).doubleValue());
         factors.put("volume", volumeRatio - 1);
-        factors.put("volatility", -atr14.getValue(end).dividedBy(close.getValue(end)).doubleValue());
-        factors.put("rsi", -Math.abs(rsi14.getValue(end).doubleValue() - 60));
-        factors.put("breakout", close.getValue(end).dividedBy(high60.getValue(end)).doubleValue() - 1);
+        factors.put("volatility", -atr10.getValue(end).dividedBy(close.getValue(end)).doubleValue());
+        factors.put("rsi", -Math.abs(rsi6.getValue(end).doubleValue() - 60));
+        factors.put("breakout", close.getValue(end).dividedBy(high20.getValue(end)).doubleValue() - 1);
         factors.put("liquidity", Math.log10(bars.stream().skip(Math.max(0, bars.size() - 20L))
                 .mapToDouble(bar -> bar.amount().doubleValue()).average().orElse(1)));
         factors.put("drawdown", -maximumCloseDrawdown(bars));
         factors.put("limitRisk", -Math.abs(openingGap) - Math.max(0, dailyChange - .07) * 2);
-        var candidate = close.getValue(end).isGreaterThan(sma20.getValue(end)) && trend > 0 && momentum > 0
-                && volumeRatio > 1 && dailyChange < .095;
-        return new ScreeningSignal(candidate, factors, candidate ? "中期趋势向上、动量为正且成交量高于20日均量" : "趋势、动量或量价条件未满足");
-    }
-
-    public BacktestResult backtestAlwaysEnterAndExit(List<DailyBar> bars) {
-        var series = series(bars);
-        var strategy = new BaseStrategy("T+1 verification", BooleanRule.TRUE, BooleanRule.TRUE);
-        return runBacktest(series, strategy);
-    }
-
-    public BacktestResult backtestTrendStrategy(List<DailyBar> bars) {
-        if (bars.size() < 60) throw new IllegalArgumentException("at least sixty bars are required");
-        var series = series(bars);
-        var close = new ClosePriceIndicator(series);
-        var sma5 = new SMAIndicator(close, 5);
-        var sma20 = new SMAIndicator(close, 20);
-        var sma60 = new SMAIndicator(close, 60);
-        var volume = new VolumeIndicator(series);
-        var volume20 = new SMAIndicator(volume, 20);
-        var roc5 = new ROCIndicator(close, 5);
-        var entry = new OverIndicatorRule(close, sma20).and(new OverIndicatorRule(sma20, sma60))
-                .and(new OverIndicatorRule(roc5, 0)).and(new OverIndicatorRule(volume, volume20));
-        var strategy = new BaseStrategy("multifactor-v2", entry,
-                new CrossedDownIndicatorRule(sma5, sma20), 20);
-        return runBacktest(series, strategy);
-    }
-
-    private BacktestResult runBacktest(BarSeries series, Strategy strategy) {
-        var slippage = new SlippageExecutionModel(series.numFactory().numOf(.001));
-        var manager = new BarSeriesManager(series, new LinearTransactionCostModel(.0013), new ZeroCostModel(), slippage);
-        var record = manager.run(strategy);
-        if (record.getPositions().isEmpty()) return new BacktestResult(-1, -1, 0, 0, 0, 0, 0, 0);
-        var position = record.getPositions().getFirst();
-        var entry = position.getEntry().getIndex();
-        var exit = position.getExit() == null ? -1 : position.getExit().getIndex();
-        var grossReturn = position.getGrossReturn().doubleValue();
-        var closed = record.getPositions().stream().filter(Position::isClosed).toList();
-        var winRate = closed.isEmpty() ? 0 : closed.stream().filter(Position::hasProfit).count() / (double) closed.size();
-        var averageHolding = closed.stream().mapToInt(p -> p.getExit().getIndex() - p.getEntry().getIndex()).average().orElse(0);
-        var totalReturn = closed.stream().mapToDouble(p -> p.getGrossReturn().doubleValue()).reduce(1, (a, b) -> a * b) - 1;
-        return new BacktestResult(entry, exit, record.getPositionCount(), totalReturn == 0 ? grossReturn - 1 : totalReturn,
-                maximumDrawdown(closed), winRate, averageHolding, 0);
-    }
-
-    private static double maximumDrawdown(List<Position> positions) {
-        double equity = 1, peak = 1, drawdown = 0;
-        for (var position : positions) {
-            equity *= position.getGrossReturn().doubleValue();
-            peak = Math.max(peak, equity);
-            drawdown = Math.max(drawdown, (peak - equity) / peak);
-        }
-        return drawdown;
+        factors.put("ma20BiasRisk", -Math.abs(ma20Bias));
+        factors.put("upStreakRisk", -(double) upStreak(bars));
+        factors.put("pullbackRisk", -Math.abs(maximumCloseDrawdown(bars, 10) - .04));
+        factors.put("stagnationRisk", volumeRatio > 1.5 && Math.abs(roc3) < .01 ? -volumeRatio : 0);
+        factors.put("macdDecayRisk", macdHistogram.getValue(end).minus(macdHistogram.getValue(end - 1))
+                .dividedBy(close.getValue(end)).doubleValue());
+        factors.put("tailRisk", -(atrRatio + downsideVolatility(bars, 10) + maximumOpeningGap(bars, 5)));
+        turnoverFactors(bars, factors, roc3, atrRatio);
+        var candidate = close.getValue(end).isGreaterThan(sma10.getValue(end)) && trend > 0 && momentum > 0
+                && volumeRatio > 1 && dailyChange < .095 && ma20Bias < .15;
+        return new ScreeningSignal(candidate, factors, candidate ? "短期趋势向上、动量为正且成交量高于10日均量" : "趋势、动量或量价条件未满足");
     }
 
     private static double maximumCloseDrawdown(List<DailyBar> bars) {
+        return maximumCloseDrawdown(bars, 20);
+    }
+
+    private static double maximumCloseDrawdown(List<DailyBar> bars, int count) {
         double peak = 0, drawdown = 0;
-        for (var bar : bars.subList(Math.max(0, bars.size() - 60), bars.size())) {
+        for (var bar : bars.subList(Math.max(0, bars.size() - count), bars.size())) {
             var close = bar.close().doubleValue();
             peak = Math.max(peak, close);
             drawdown = Math.max(drawdown, (peak - close) / peak);
@@ -124,7 +83,59 @@ public final class Ta4jScreeningEngine {
         return drawdown;
     }
 
+    private static int upStreak(List<DailyBar> bars) {
+        int result = 0;
+        for (int i = bars.size() - 1; i > 0 && bars.get(i).close().compareTo(bars.get(i - 1).close()) > 0; i--) result++;
+        return result;
+    }
+
+    private static double downsideVolatility(List<DailyBar> bars, int count) {
+        double sum = 0; int samples = 0;
+        for (int i = Math.max(1, bars.size() - count); i < bars.size(); i++) {
+            var change = bars.get(i).close().doubleValue() / bars.get(i - 1).close().doubleValue() - 1;
+            if (change < 0) { sum += change * change; samples++; }
+        }
+        return samples == 0 ? 0 : Math.sqrt(sum / samples);
+    }
+
+    private static double maximumOpeningGap(List<DailyBar> bars, int count) {
+        double result = 0;
+        for (int i = Math.max(1, bars.size() - count); i < bars.size(); i++) {
+            result = Math.max(result, Math.abs(bars.get(i).open().doubleValue() / bars.get(i - 1).close().doubleValue() - 1));
+        }
+        return result;
+    }
+
+    private static void turnoverFactors(List<DailyBar> bars, LinkedHashMap<String, Double> factors,
+                                        double roc3, double atrRatio) {
+        var cap = bars.getLast().circulatingMarketCap();
+        if (cap != null && cap.signum() > 0) {
+            factors.put("capitalParticipation", bars.getLast().amount().doubleValue() / cap.doubleValue());
+            factors.put("smallCapVolatilityRisk", Math.log10(cap.doubleValue()) - atrRatio * 10);
+        }
+        var recent = bars.subList(Math.max(0, bars.size() - 20), bars.size());
+        var values = recent.stream().map(DailyBar::turnoverRate).filter(java.util.Objects::nonNull)
+                .mapToDouble(java.math.BigDecimal::doubleValue).sorted().toArray();
+        if (values.length < 10 || bars.getLast().turnoverRate() == null) return;
+        var median = values[values.length / 2];
+        var pulse = bars.getLast().turnoverRate().doubleValue() / median;
+        var persistence = averageTurnover(bars, 5) / averageTurnover(bars, 20);
+        var acceleration = averageTurnover(bars, 3) / averageTurnover(bars, 10);
+        factors.put("turnoverPulse", -Math.abs(pulse - 1.7));
+        factors.put("turnoverPersistence", -Math.abs(persistence - 1.4));
+        factors.put("turnoverAcceleration", -Math.abs(acceleration - 1.3));
+        factors.put("turnoverPriceQuality", roc3 - Math.max(0, pulse - 2.5) * .02);
+    }
+
+    private static double averageTurnover(List<DailyBar> bars, int count) {
+        return bars.subList(Math.max(0, bars.size() - count), bars.size()).stream().map(DailyBar::turnoverRate)
+                .filter(java.util.Objects::nonNull).mapToDouble(java.math.BigDecimal::doubleValue).average().orElse(0);
+    }
+
     public BarSeries series(List<DailyBar> bars) {
+        if (bars.stream().map(DailyBar::priceMode).distinct().count() > 1) {
+            throw new IllegalArgumentException("mixed price modes are not allowed");
+        }
         var series = new BaseBarSeriesBuilder().withName("daily").build();
         bars.stream().sorted(java.util.Comparator.comparing(DailyBar::tradeDate)).forEach(bar -> series.addBar(series.barBuilder()
                 .timePeriod(Duration.ofDays(1))

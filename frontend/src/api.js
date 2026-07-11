@@ -40,6 +40,4 @@ export const api = {
   historyStatus: (signal) => request("/api/crawler/baostock/jobs/status", { signal }),
   analyze: (runId, tradeDate, maxPrice, signal) =>
     request(`/api/analysis-runs?${query({ runId, tradeDate, maxPrice })}`, { method: "POST", signal }),
-  backtest: (securityId, tradeDate, signal) =>
-    request(`/api/backtests?${query({ securityId, tradeDate })}`, { method: "POST", signal }),
 };

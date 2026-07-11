@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the Spring Boot-hosted vanilla page with an independently built and deployed React workbench that preserves all current screening operations and proxies both backend services through Nginx.
+**Goal:** Replace the Spring Boot-hosted vanilla page with an independently built and deployed React screening workbench that proxies both backend services through Nginx. The frontend no longer includes a backtest module.
 
 **Architecture:** A new `frontend/` Vite application owns the page, browser state, API client, and visual design. Vite proxies `/api/crawler` to port 8081 and the remaining `/api` paths to port 8080 during development; a dedicated Nginx container performs the same routing in Compose. The Spring Boot applications retain REST APIs only.
 
@@ -15,8 +15,8 @@
 - The dirty legacy `static/index.html` and `static/app.js` are deliberate migration inputs; migrate their current on-disk behavior before deleting them.
 - Do not stage pre-existing unrelated backend, database, crawler, TA4J, Python, environment, or `docs/USAGE.zh-CN.md` changes.
 - Use JavaScript, not TypeScript.
-- Add no router, global state library, UI component library, icon library, chart library, authentication, trading action, or backend endpoint.
-- Use native date and number inputs, semantic HTML, visible focus, `aria-live`, and keyboard-selectable result rows.
+- Add no router, global state library, UI component library, icon library, chart library, authentication, trading action, backtest module, or backend endpoint.
+- Use native date and number inputs, semantic HTML, visible focus, and `aria-live`.
 - The page must never embed test fixtures or hard-code `localhost:8080` or `localhost:8081` in browser code.
 - Vite currently requires Node 22.12+ on the Node 22 line; the workspace Node 22.14.0 satisfies that floor.
 - Leave the existing controller `@CrossOrigin` declarations untouched because one is in a pre-existing untracked file. Both trusted proxies remove the browser `Origin` header on their internal hop, so the browser still uses a same-origin API surface without staging user work.
@@ -47,7 +47,7 @@
 **Interfaces:**
 - Produces: `formatLocalDate(date?: Date): string`.
 - Produces: `shiftIsoDate(value: string, days: number): string`.
-- Produces: `api.latestDataset(signal)`, `api.collect(tradeDate, historyDays, signal)`, `api.startHistory(startDate, endDate, signal)`, `api.historyStatus(signal)`, `api.analyze(runId, tradeDate, maxPrice, signal)`, and `api.backtest(securityId, tradeDate, signal)`.
+- Produces: `api.latestDataset(signal)`, `api.collect(tradeDate, historyDays, signal)`, `api.startHistory(startDate, endDate, signal)`, `api.historyStatus(signal)`, and `api.analyze(runId, tradeDate, maxPrice, signal)`.
 - Produces: a Vite development server fixed to port 5173.
 
 - [ ] **Step 0: Capture the dirty-worktree baseline before editing**
@@ -305,8 +305,6 @@ export const api = {
   historyStatus: (signal) => request("/api/crawler/baostock/jobs/status", { signal }),
   analyze: (runId, tradeDate, maxPrice, signal) =>
     request(`/api/analysis-runs?${query({ runId, tradeDate, maxPrice })}`, { method: "POST", signal }),
-  backtest: (securityId, tradeDate, signal) =>
-    request(`/api/backtests?${query({ securityId, tradeDate })}`, { method: "POST", signal }),
 };
 ```
 
@@ -339,13 +337,15 @@ Expected staged list: only the ten frontend paths named above.
 
 **Files:**
 - Modify: `frontend/src/App.jsx`
+- Modify: `frontend/src/api.js`
 - Modify: `frontend/src/styles.css`
 
 **Interfaces:**
-- Consumes: every `api` method and date helper from Task 1.
+- Consumes: every remaining `api` method and date helper from Task 1.
 - Consumes: `ScreeningResult` fields `runId`, `securityId`, `symbol`, `name`, `score`, `rank`, `factors.closePrice`, and `reasons`.
-- Consumes: `BacktestResult` fields `firstEntryIndex`, `firstExitIndex`, `trades`, `totalReturn`, `maximumDrawdown`, `winRate`, `averageHoldingBars`, and `rejectedSignalRate`.
-- Produces: one responsive React page with collection, history polling, quality, analysis, selection, and backtest states.
+- Produces: one responsive React page with collection, history polling, quality, analysis, and observation table states.
+
+Scope update: the implementation must remove the backtest panel, `api.backtest`, backtest busy state, selected-row behavior that only existed for backtest, and all visible backtest copy. Any older code examples below that mention backtest are superseded by this update.
 
 - [ ] **Step 1: Replace the shell with the complete React workbench**
 
@@ -804,22 +804,22 @@ pnpm dev
 
 Open `http://localhost:5173` and verify:
 
-- Desktop: four workflow cards in one row and observation/backtest panels side-by-side.
-- 390px viewport: single-column controls and workflow, two-column metric grid, horizontally scrollable table.
+- Desktop: three workflow cards in one row and a full-width observation table.
+- 390px viewport: single-column controls and workflow, horizontally scrollable table.
 - With backends stopped, the page remains usable and shows a readable latest-dataset error rather than a blank screen.
-- Tab through inputs, buttons, and a result row when backend data is available; focus remains visible.
+- Tab through inputs and buttons; focus remains visible.
 
 - [ ] **Step 5: Commit the workbench**
 
 Run:
 
 ```powershell
-git add -- frontend/src/App.jsx frontend/src/styles.css
+git add -- frontend/src/App.jsx frontend/src/api.js frontend/src/styles.css
 git diff --cached --name-only
 git commit -m "feat: build React screening workbench"
 ```
 
-Expected staged list: only `frontend/src/App.jsx` and `frontend/src/styles.css`.
+Expected staged list: only `frontend/src/App.jsx`, `frontend/src/api.js`, and `frontend/src/styles.css`.
 
 ---
 
@@ -944,7 +944,7 @@ Do not remove the existing 8080 and 8081 host mappings.
 
 - [ ] **Step 5: Remove only the migrated Spring static page**
 
-Delete the four named legacy UI files with `apply_patch`. Before deletion, compare their current on-disk behavior against Task 2 and confirm the following migrated items are present: latest date, one-day collection, 549-day history start, two-second history polling, optional maximum price, analysis table, first-row selection, selected-security backtest, error messages, and responsive layout.
+Delete the four named legacy UI files with `apply_patch`. Before deletion, compare their current on-disk behavior against Task 2 and confirm the following migrated items are present: latest date, one-day collection, 549-day history start, two-second history polling, optional maximum price, analysis table, error messages, and responsive layout. Backtest UI is intentionally not migrated.
 
 - [ ] **Step 6: Verify the separated build configuration**
 
@@ -1074,10 +1074,11 @@ With the two Java services and Vite running, verify at `http://localhost:5173`:
 3. History initialization sends the date range ending at the selected date and starting 549 days earlier; polling stops on a non-`RUNNING` state.
 4. Analysis passes run ID, date, and optional positive maximum price to port 8080.
 5. Analysis success renders rows and selects the first row; empty success renders “本日无入池股票”.
-6. Mouse click and Enter/Space change the selected row.
-7. Backtest sends the selected row's `securityId` and renders six core metrics plus entry/exit indices.
-8. A failed request keeps the previous successful table or backtest result and shows message, error code, and request ID when supplied.
-9. At about 390px width, controls and cards stack, the table scrolls horizontally, and buttons remain reachable.
+6. No frontend text, API helper, or browser request references backtest.
+7. A failed request keeps the previous successful table and shows message, error code, and request ID when supplied.
+8. At about 390px width, controls and cards stack, the table scrolls horizontally, and buttons remain reachable.
+
+Scope update: selected-row interaction is no longer required because it only supported the removed backtest panel.
 
 Then verify the production proxy, when Docker Engine is available, at `http://localhost:3000` with the same root page plus one Screening GET and one Crawler GET/POST request.
 

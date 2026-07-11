@@ -1,6 +1,9 @@
 package com.example.stocks.crawler;
 
-import com.example.stocks.domain.*;
+import com.example.stocks.domain.Board;
+import com.example.stocks.domain.DailyBar;
+import com.example.stocks.domain.Market;
+import com.example.stocks.domain.Security;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -26,7 +29,8 @@ final class EastMoneyResponseParser {
                         name.contains("ST") || name.contains("退"), true, LocalDate.of(1990, 1, 1)));
                 bars.add(new DailyBar(id, tradeDate, decimal(quote, "f17"), decimal(quote, "f15"),
                         decimal(quote, "f16"), decimal(quote, "f2"), quote.path("f5").asLong(),
-                        decimal(quote, "f6"), "EASTMONEY", 1));
+                        decimal(quote, "f6"), "EASTMONEY", 1, metric(quote, "f8", new BigDecimal("100")),
+                        metric(quote, "f20", null), metric(quote, "f21", null)));
             }
             return new EastMoneySnapshot(securities, bars);
         } catch (Exception e) {
@@ -51,7 +55,8 @@ final class EastMoneyResponseParser {
                 var value = line.asText().split(",");
                 bars.add(new DailyBar(id, LocalDate.parse(value[0]), new BigDecimal(value[1]),
                         new BigDecimal(value[3]), new BigDecimal(value[4]), new BigDecimal(value[2]),
-                        Long.parseLong(value[5]), new BigDecimal(value[6]), "EASTMONEY", 1));
+                        Long.parseLong(value[5]), new BigDecimal(value[6]), "EASTMONEY", 1,
+                        value.length > 10 ? metric(value[10], new BigDecimal("100")) : null, null, null));
             }
             return bars;
         } catch (Exception e) {
@@ -66,11 +71,26 @@ final class EastMoneyResponseParser {
     }
 
     private static boolean numeric(JsonNode node, String... fields) {
-        for (var field : fields) if (!node.path(field).isNumber()) return false;
+        for (var field : fields) {
+            if (!node.path(field).isNumber()) return false;
+        }
         return true;
     }
 
     private static BigDecimal decimal(JsonNode node, String field) {
         return node.path(field).decimalValue();
+    }
+
+    private static BigDecimal metric(JsonNode node, String field, BigDecimal maximum) {
+        return node.path(field).isNumber() ? metric(node.path(field).asText(), maximum) : null;
+    }
+
+    private static BigDecimal metric(String value, BigDecimal maximum) {
+        try {
+            var result = new BigDecimal(value);
+            return result.signum() >= 0 && (maximum == null || result.compareTo(maximum) <= 0) ? result : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 }

@@ -16,12 +16,22 @@ spring:
 management.endpoints.web.exposure.include: health,info,metrics
 crawler:
   baostock-bootstrap-dir: ${BAOSTOCK_BOOTSTRAP_DIR:}
+  baostock:
+    python-executable: ${BAOSTOCK_PYTHON:.venv/Scripts/python.exe}
+    script: ${BAOSTOCK_SCRIPT:tools/baostock_bootstrap.py}
+    working-directory: ${BAOSTOCK_WORKING_DIRECTORY:.}
   eastmoney:
     enabled: ${EASTMONEY_ENABLED:true}
-    base-url: ${EASTMONEY_BASE_URL:https://82.push2.eastmoney.com}
+    base-url: ${EASTMONEY_BASE_URL:https://push2.eastmoney.com}
     history-base-url: ${EASTMONEY_HISTORY_BASE_URL:https://push2his.eastmoney.com}
-    history-concurrency: ${EASTMONEY_HISTORY_CONCURRENCY:4}
-    request-interval-ms: ${EASTMONEY_REQUEST_INTERVAL_MS:250}
+    history-concurrency: ${EASTMONEY_HISTORY_CONCURRENCY:2}
+    request-interval-ms: ${EASTMONEY_REQUEST_INTERVAL_MS:800}
+    cookie: ${EASTMONEY_COOKIE:qgqp_b_id=cbff895279d2c72c2e75f68e9eb053ec; st_nvi=MtYKVvQORNRDUDKck9lwP65f4; emshistory=%5B%22%E4%B8%AD%E7%A7%91%E6%9B%99%E5%85%89%22%2C%22%E4%B8%AD%E5%98%89%E5%8D%9A%E5%88%9B%22%2C%22%E7%9F%B3%E5%A4%A7%E8%83%9C%E5%8D%8E%22%2C%22%E5%A4%A9%E8%B5%90%E6%9D%90%E6%96%99%22%2C%22%E7%A7%91%E6%A3%AE%E7%A7%91%E6%8A%80%22%2C%22%E4%BA%9A%E7%9B%9B%E9%9B%86%E5%9B%A2%22%2C%22%E4%B8%87%E9%82%A6%E5%BE%B7%22%2C%22%E6%B4%A5%E8%8D%AF%E8%8D%AF%E4%B8%9A%22%2C%22%E7%99%BE%E5%88%A9%E7%94%B5%E6%B0%94%22%2C%22%E9%BE%99%E8%99%8E%E6%A6%9C%22%5D; nid18=0e4e66927b519c45e5ac2c5e08560fb6; nid18_create_time=1783266714521; gviem=VZ45hpyyD0k6R_2-E1tBF699f; gviem_create_time=1783266714521; websitepoptg_api_time=1783707622873; mtp=1; ct=apu94bCAzU8PmiuxIUUEntwVV_HL01GgV59hyfp6RKxzRmlHgrMItQN_iSM5YME7NLJHMaaAwcbNXQTzesmnqHj9_gxB9rXhrZuzQIQwwcDeuQjFl4RLyEx_g22Zhog-t7JF7rp-vxTp0hwRAEWvJBUWdLQM_BTCt6FGLxrRD7w; ut=FobyicMgeV5FJnFT189SwLwsGpAX-4rzSXHfXqPyMWkHkcwXnnRAOQ4BwdekOB2tkgWgRXMZlFgkl7dCmrcWFvAZBJNTOHAK3iGa8CTw54UUdDvlpVkD7YfnSMtecrQNiUEXrCyvTlScHMeRGwWUrTlzLRcMYLDk6fjA5InJLmyDB19pRat5D-U4I34V7LmWFp6rfOkIuD8LYy7rPm-NaOjN8HWuEeXlYQrQlBAG3m9MCJVWoOzvaJ9POLzAXJ141KkR_O0nQxq9Fx4oIDCQ3lH4-Dy6ljJpxzRjSUe22UMnMIvIs9yLOK_v_EbeIb2CjIZ1JQ6YVW8; pi=4883007737604388%3Bt4883007737604388%3BCousin%3B0M3Aeg5K%2BidkzmkemLEH6M%2Bdcf1tRG%2FAhHno7lYCrpHEF%2Brm8wBsVbzj2HvM3r2YlEGmZWQ0%2FnttPXLhLlHEvUPhq11nPDV7ij9zqZM6gW3GqYvfVABR4vL5mEiQFrEPyVigtogNUUfunVUZegiEACOBLW3wV9%2FogKUtr0bnx3sIpjdK7YeM7oBhyt4zWUbWY80HiZwE%3BOUpUm6x2rs%2FFGObgmt0GxXueH6vsAmRJwzL%2BppbJe1WrPosXK4apndeQf9oqKIHz7KwzkzXJYGWQCxKbDZgIGGHYKYdjhjdtuPxEJ8jmWMq09vqRUtMkNs2VRbjKoDngPd0V84uXSRbuCEmXgj47Bl9SoBC%2Fng%3D%3D; uidal=4883007737604388Cousin; sid=; vtpst=|; st_si=20468015870969; st_asi=delete; fullscreengg=1; fullscreengg2=1; st_pvi=80312618097976; st_sp=2025-08-19%2015%3A11%3A41; st_inirUrl=https%3A%2F%2Fwww.bing.com%2F; st_sn=2; st_psi=20260711232801979-111000300841-3106022910}
+    proxy:
+      host: ${EASTMONEY_PROXY_HOST:}
+      port: ${EASTMONEY_PROXY_PORT:0}
+      username: ${EASTMONEY_PROXY_USERNAME:}
+      password: ${EASTMONEY_PROXY_PASSWORD:}
   schedule:
     enabled: ${CRAWLER_SCHEDULE_ENABLED:false}
     cron: ${CRAWLER_SCHEDULE_CRON:0 30 16 * * MON-FRI}

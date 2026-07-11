@@ -1,51 +1,83 @@
 package com.example.stocks.crawler;
 
 import com.example.stocks.data.MarketDataSource;
-import com.example.stocks.domain.*;
+import com.example.stocks.domain.Board;
+import com.example.stocks.domain.DailyBar;
+import com.example.stocks.domain.Market;
+import com.example.stocks.domain.Security;
 import reactor.core.publisher.Flux;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.stream.Stream;
 
 public final class CsvBootstrapMarketDataSource implements MarketDataSource {
-    private final List<Security> securities;
-    private final List<DailyBar> bars;
+    private final Path securitiesFile;
+    private final Path barsFile;
     private final String sourceCode;
 
     public CsvBootstrapMarketDataSource(Path directory) {
-        try {
-            securities = Files.readAllLines(directory.resolve("securities.csv")).stream().skip(1)
-                    .filter(line -> !line.isBlank()).map(CsvBootstrapMarketDataSource::security).toList();
-            bars = Files.readAllLines(directory.resolve("daily-bars.csv")).stream().skip(1)
-                    .filter(line -> !line.isBlank()).map(CsvBootstrapMarketDataSource::bar).toList();
-            sourceCode = bars.isEmpty() ? "CSV" : bars.getFirst().sourceCode();
-        } catch (Exception e) {
-            throw new IllegalArgumentException("invalid BaoStock bootstrap directory: " + directory, e);
+        securitiesFile = directory.resolve("securities.csv");
+        barsFile = directory.resolve("daily-bars.csv");
+        try (var lines = Files.lines(barsFile)) {
+            sourceCode = lines.skip(1).filter(line -> !line.isBlank()).map(CsvBootstrapMarketDataSource::bar)
+                    .map(DailyBar::sourceCode).findFirst().orElse("CSV");
+            if (!Files.isRegularFile(securitiesFile)) {
+                throw new IllegalArgumentException("securities.csv not found");
+            }
+        } catch (Exception error) {
+            throw new IllegalArgumentException("invalid BaoStock bootstrap directory: " + directory, error);
         }
     }
 
-    @Override public String sourceCode() { return sourceCode; }
-    @Override public Flux<Security> securities() { return Flux.fromIterable(securities); }
-    @Override public Flux<DailyBar> dailyBars(LocalDate date) {
-        return Flux.fromIterable(bars).filter(bar -> bar.tradeDate().equals(date));
+    @Override
+    public String sourceCode() { return sourceCode; }
+
+    @Override
+    public Flux<Security> securities() {
+        return lines(securitiesFile).map(CsvBootstrapMarketDataSource::security);
     }
-    @Override public Flux<DailyBar> dailyBars(LocalDate from, LocalDate to) {
-        return Flux.fromIterable(bars).filter(bar -> !bar.tradeDate().isBefore(from) && !bar.tradeDate().isAfter(to));
+
+    @Override
+    public Flux<DailyBar> dailyBars(LocalDate date) {
+        return lines(barsFile).map(CsvBootstrapMarketDataSource::bar)
+                .filter(bar -> bar.tradeDate().equals(date));
+    }
+
+    @Override
+    public Flux<DailyBar> dailyBars(LocalDate from, LocalDate to) {
+        return lines(barsFile).map(CsvBootstrapMarketDataSource::bar)
+                .filter(bar -> !bar.tradeDate().isBefore(from) && !bar.tradeDate().isAfter(to));
+    }
+
+    private static Flux<String> lines(Path file) {
+        return Flux.using(() -> open(file), stream -> Flux.fromStream(stream.skip(1))
+                .filter(line -> !line.isBlank()), Stream::close);
+    }
+
+    private static Stream<String> open(Path file) {
+        try {
+            return Files.lines(file);
+        } catch (IOException error) {
+            throw new IllegalArgumentException("cannot read CSV: " + file, error);
+        }
     }
 
     private static Security security(String line) {
-        var v = line.split(",", -1);
-        return new Security(Long.parseLong(v[0]), v[1], v[2], Market.valueOf(v[3]), Board.valueOf(v[4]),
-                Boolean.parseBoolean(v[5]), Boolean.parseBoolean(v[6]), LocalDate.parse(v[7]));
+        var value = line.split(",", -1);
+        return new Security(Long.parseLong(value[0]), value[1], value[2], Market.valueOf(value[3]),
+                Board.valueOf(value[4]), Boolean.parseBoolean(value[5]), Boolean.parseBoolean(value[6]),
+                LocalDate.parse(value[7]));
     }
 
     private static DailyBar bar(String line) {
-        var v = line.split(",", -1);
-        return new DailyBar(Long.parseLong(v[0]), LocalDate.parse(v[1]), decimal(v[2]), decimal(v[3]),
-                decimal(v[4]), decimal(v[5]), Long.parseLong(v[6]), decimal(v[7]), v[8], Integer.parseInt(v[9]));
+        var value = line.split(",", -1);
+        return new DailyBar(Long.parseLong(value[0]), LocalDate.parse(value[1]), decimal(value[2]), decimal(value[3]),
+                decimal(value[4]), decimal(value[5]), Long.parseLong(value[6]), decimal(value[7]), value[8],
+                Integer.parseInt(value[9]));
     }
 
     private static BigDecimal decimal(String value) { return new BigDecimal(value); }
