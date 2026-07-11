@@ -15,6 +15,9 @@ spring:
     baseline-version: 1
 management.endpoints.web.exposure.include: health,info,metrics
 crawler:
+  eastmoney:
+    enabled: ${EASTMONEY_ENABLED:true}
+    base-url: ${EASTMONEY_BASE_URL:https://82.push2.eastmoney.com}
   schedule:
     enabled: ${CRAWLER_SCHEDULE_ENABLED:false}
     cron: ${CRAWLER_SCHEDULE_CRON:0 30 16 * * MON-FRI}

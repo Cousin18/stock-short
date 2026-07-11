@@ -1,16 +1,21 @@
 package com.example.stocks.crawlerapp;
 
 import com.example.stocks.crawler.CrawlerPipeline;
+import com.example.stocks.crawler.EastMoneyMarketDataSource;
 import com.example.stocks.crawler.FailingMarketDataSource;
 import com.example.stocks.crawler.MockMarketDataSource;
 import com.example.stocks.data.MarketDataRepository;
 import com.example.stocks.storage.MySqlStorageConfiguration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 @SpringBootApplication
@@ -20,7 +25,14 @@ public class CrawlerApplication {
     public static void main(String[] args) { SpringApplication.run(CrawlerApplication.class, args); }
 
     @Bean
-    CrawlerPipeline crawlerPipeline(MarketDataRepository repository) {
+    CrawlerPipeline crawlerPipeline(MarketDataRepository repository, WebClient.Builder webClient,
+                                    @Value("${crawler.eastmoney.enabled:true}") boolean eastMoneyEnabled,
+                                    @Value("${crawler.eastmoney.base-url:https://82.push2.eastmoney.com}") String baseUrl) {
+        if (eastMoneyEnabled) {
+            var source = new EastMoneyMarketDataSource(webClient.baseUrl(baseUrl).build(),
+                    LocalDate.now(ZoneId.of("Asia/Shanghai")));
+            return new CrawlerPipeline(List.of(source), repository, .98);
+        }
         return new CrawlerPipeline(List.of(new FailingMarketDataSource("MOCK_A"),
                 new MockMarketDataSource("MOCK_B", false)), repository, .98);
     }
