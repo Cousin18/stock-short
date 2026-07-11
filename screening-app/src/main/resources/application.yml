@@ -11,4 +11,6 @@ spring:
     url: ${JDBC_URL:jdbc:mysql://localhost:3306/stock_screening}
     user: ${DB_USER:stock}
     password: ${DB_PASSWORD:stock}
+    baseline-on-migrate: true
+    baseline-version: 1
 management.endpoints.web.exposure.include: health,info,metrics
