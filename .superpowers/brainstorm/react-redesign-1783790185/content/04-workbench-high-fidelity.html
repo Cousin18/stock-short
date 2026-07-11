@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>盘后筛选工作台 · 设计预览</title>
+  <style>
+    :root{font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:#e7eef5;background:#070b10;font-synthesis:none;--panel:#0e151d;--panel-2:#111a23;--line:#24313d;--muted:#8594a3;--mint:#72e6a3;--mint-2:#153d2a;--amber:#f1b95b;--red:#f07d7d}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 82% -12%,#113425 0,transparent 29%),linear-gradient(#080d13,#070b10 48%);min-height:100vh}.shell{max-width:1420px;margin:auto;padding:30px 34px 46px}.eyebrow{font-size:11px;letter-spacing:.18em;color:#72e6a3;font-weight:800}.topbar{display:flex;justify-content:space-between;align-items:flex-start;margin:7px 0 24px}.topbar h1{font-size:28px;letter-spacing:-.035em;margin:5px 0 0}.topbar p{margin:7px 0 0;color:var(--muted);font-size:13px}.status{display:flex;gap:8px;align-items:center;border:1px solid #28543c;background:rgba(16,48,33,.66);border-radius:999px;padding:8px 12px;color:#91edb6;font-size:12px;font-weight:700}.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 4px rgba(114,230,163,.1)}
+    .control-deck{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;background:linear-gradient(180deg,#101821,#0d141b);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 18px 60px rgba(0,0,0,.17)}.fields{display:grid;grid-template-columns:1.25fr .72fr 1fr;gap:10px}.field{background:#091018;border:1px solid #202c38;border-radius:9px;padding:9px 11px;min-height:58px}.field label{display:block;color:#758594;font-size:10px;margin-bottom:7px}.field strong{font-size:13px}.field span{display:block;color:#566574;font-size:9px;margin-top:3px}.primary{min-width:178px;border:0;border-radius:9px;background:linear-gradient(135deg,#79e5a6,#63d997);color:#06110a;font-weight:850;font-size:13px;padding:0 20px;box-shadow:0 10px 28px rgba(114,230,163,.16)}
+    .workflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.stage{position:relative;min-height:174px;background:linear-gradient(180deg,#101821,#0d141b);border:1px solid var(--line);border-radius:13px;padding:15px;overflow:hidden}.stage::after{content:"";position:absolute;top:0;left:0;width:100%;height:2px;background:linear-gradient(90deg,transparent,#334250,transparent)}.stage-no{color:#61717f;font-size:10px;letter-spacing:.14em}.stage h2{font-size:16px;margin:22px 0 7px}.stage p{font-size:11px;color:var(--muted);line-height:1.6;min-height:35px;margin:0}.stage-footer{display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:8px}.stage-state{font-size:10px;color:#8ea0af}.ghost{border:1px solid #344452;background:#131d26;color:#d7e0e8;border-radius:7px;padding:7px 9px;font-size:10px;font-weight:750}.ghost.secondary{color:#91a0ad;background:transparent}.disabled{opacity:.45}.quality-meta{display:flex;justify-content:space-between;color:#91a0ad;font-size:10px;margin-top:13px}.meter{height:5px;background:#25313b;border-radius:99px;margin-top:7px;overflow:hidden}.meter i{display:block;width:0;height:100%;background:var(--mint)}
+    .workspace{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,.7fr);gap:14px}.panel{background:linear-gradient(180deg,#101821,#0d141b);border:1px solid var(--line);border-radius:14px;overflow:hidden}.panel-head{display:flex;justify-content:space-between;align-items:center;padding:17px 18px;border-bottom:1px solid var(--line)}.panel-title{display:flex;align-items:center;gap:10px}.panel-title h2{font-size:16px;margin:0}.tag{font-size:9px;border:1px solid #725d32;color:#e5b961;background:#251f13;border-radius:999px;padding:4px 7px}.count{font-size:11px;color:#92a2b1}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:760px}th{font-size:9px;color:#70808f;text-transform:uppercase;letter-spacing:.08em;font-weight:700;text-align:left;padding:10px 15px;background:#0c131a}td{font-size:11px;color:#cbd5dd;padding:13px 15px;border-top:1px solid #202b35}.selected-row{background:#13221b;box-shadow:inset 2px 0 var(--mint)}.rank{color:#72e6a3;font-weight:800}.symbol{font-family:"SFMono-Regular",Consolas,monospace;font-weight:700}.price{color:#7d8e9d}.score{font-family:"SFMono-Regular",Consolas,monospace;color:#9af0ba;font-weight:800}.reason{color:#9baab7}.table-note{padding:12px 17px;border-top:1px solid var(--line);font-size:10px;color:#6e7e8c}.backtest{padding:17px}.selection{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px;background:#0a1118;border:1px solid #202d38;border-radius:10px}.selection strong{display:block;font-size:12px}.selection span{display:block;font-size:9px;color:var(--muted);margin-top:4px}.small-primary{border:0;border-radius:7px;background:var(--mint);color:#07110b;padding:8px 10px;font-size:10px;font-weight:850;white-space:nowrap}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.metric{background:#0b1219;border:1px solid #202c36;border-radius:9px;padding:10px}.metric label{display:block;color:#71818f;font-size:9px}.metric b{display:block;font-family:"SFMono-Regular",Consolas,monospace;font-size:16px;margin-top:8px;color:#dfe8ef}.metric small{display:block;color:#596976;font-size:8px;margin-top:3px}.metric.warning b{color:var(--amber)}.empty-detail{margin-top:10px;border:1px dashed #2a3945;border-radius:9px;text-align:center;padding:14px;color:#6f7f8d;font-size:10px}.disclaimer{display:flex;justify-content:space-between;align-items:center;margin-top:18px;color:#667684;font-size:10px}.legend{display:flex;gap:15px}.legend span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;background:#667684}.legend .ok::before{background:var(--mint)}.legend .warn::before{background:var(--amber)}
+    .review{max-width:1420px;margin:0 auto 38px;padding:0 34px}.review-box{display:flex;justify-content:space-between;align-items:center;gap:18px;background:#f3f5f7;color:#182029;border-radius:14px;padding:16px 18px}.review-box h3{margin:0 0 4px;font-size:15px}.review-box p{margin:0;color:#65717c;font-size:11px}.review-actions{display:flex;gap:8px}.review-option{cursor:pointer;border:1px solid #c8d0d6;background:#fff;border-radius:8px;padding:9px 12px;font-size:11px;font-weight:800;white-space:nowrap}.review-option:first-child{background:#1b6b44;color:#fff;border-color:#1b6b44}.review-option.selected{outline:3px solid rgba(35,153,94,.2)}
+    @media(max-width:1000px){.workflow{grid-template-columns:1fr 1fr}.workspace{grid-template-columns:1fr}.control-deck{grid-template-columns:1fr}.primary{min-height:52px}.backtest .metrics{grid-template-columns:repeat(3,1fr)}}@media(max-width:650px){.shell{padding:22px 16px 34px}.topbar{gap:14px}.topbar h1{font-size:23px}.topbar p{display:none}.status{font-size:10px;padding:7px 9px}.fields{grid-template-columns:1fr}.workflow{grid-template-columns:1fr}.stage{min-height:150px}.workspace{display:block}.panel+.panel{margin-top:12px}.backtest .metrics{grid-template-columns:1fr 1fr}.review{padding:0 16px}.review-box{align-items:flex-start;flex-direction:column}.review-actions{width:100%}.review-option{flex:1}.disclaimer{align-items:flex-start;gap:10px;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="eyebrow">AFTER CLOSE · T+1 RESEARCH</div>
+    <header class="topbar">
+      <div><h1>盘后筛选工作台</h1><p>完成数据采集、质量确认、盘后分析与策略回测的单页闭环。</p></div>
+      <div class="status"><i class="dot"></i>系统待命</div>
+    </header>
+
+    <section class="control-deck">
+      <div class="fields">
+        <div class="field"><label>目标交易日</label><strong>最近已发布交易日</strong><span>启动后由数据集接口自动填充</span></div>
+        <div class="field"><label>分析批次 ID</label><strong>1</strong><span>正整数</span></div>
+        <div class="field"><label>最高收盘价（元）</label><strong>不限制</strong><span>可选过滤条件</span></div>
+      </div>
+      <button class="primary">运行盘后分析</button>
+    </section>
+
+    <section class="workflow">
+      <article class="stage"><div class="stage-no">01 / COLLECT</div><h2>数据采集</h2><p>按优先级采集并发布目标交易日数据。</p><div class="stage-footer"><span class="stage-state">待运行</span><div><button class="ghost secondary">初始化历史</button> <button class="ghost">启动采集</button></div></div></article>
+      <article class="stage"><div class="stage-no">02 / QUALITY</div><h2>数据质量</h2><p>显示批次状态及实际/预期覆盖率。</p><div class="quality-meta"><span>尚无批次结果</span><span>— / —</span></div><div class="meter"><i></i></div></article>
+      <article class="stage"><div class="stage-no">03 / ANALYZE</div><h2>盘后分析</h2><p>执行主板过滤、TA4J 指标和多因子评分。</p><div class="stage-footer"><span class="stage-state">等待运行</span><span class="stage-state">结果在下方展示</span></div></article>
+      <article class="stage"><div class="stage-no">04 / BACKTEST</div><h2>策略回测</h2><p>先从观察池选择股票，再按 T+1 模型回测。</p><div class="stage-footer"><span class="stage-state">未选择股票</span><button class="ghost disabled">开始回测</button></div></article>
+    </section>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><h2>次日观察池</h2><span class="tag">测试数据预览 · 非实时行情</span></div><span class="count">1 只</span></div>
+        <div class="table-wrap"><table><thead><tr><th>排名</th><th>代码</th><th>名称</th><th>收盘价</th><th>评分</th><th>高分原因</th></tr></thead><tbody><tr class="selected-row"><td class="rank">01</td><td class="symbol">600000</td><td>浦发银行</td><td class="price">—</td><td class="score">88.50</td><td class="reason">趋势向上</td></tr><tr><td colspan="6" style="height:42px;color:#596976">实际运行后由分析接口返回观察池结果</td></tr></tbody></table></div>
+        <div class="table-note">表格支持键盘聚焦与行选择；小屏设备横向滚动，不隐藏关键字段。</div>
+      </div>
+
+      <aside class="panel">
+        <div class="panel-head"><div class="panel-title"><h2>策略回测</h2></div><span class="count">等待运行</span></div>
+        <div class="backtest">
+          <div class="selection"><div><strong>600000 · 浦发银行</strong><span>目标交易日沿用全局条件</span></div><button class="small-primary">回测所选股票</button></div>
+          <div class="metrics"><div class="metric"><label>总收益</label><b>—</b><small>totalReturn</small></div><div class="metric warning"><label>最大回撤</label><b>—</b><small>maximumDrawdown</small></div><div class="metric"><label>胜率</label><b>—</b><small>winRate</small></div><div class="metric"><label>交易次数</label><b>—</b><small>trades</small></div><div class="metric"><label>平均持有</label><b>—</b><small>averageHoldingBars</small></div><div class="metric warning"><label>拒绝信号率</label><b>—</b><small>rejectedSignalRate</small></div></div>
+          <div class="empty-detail">回测成功后展示真实指标；失败时显示接口消息与请求 ID。</div>
+        </div>
+      </aside>
+    </section>
+    <footer class="disclaimer"><span>仅用于盘后研究与策略评估，不执行真实交易。</span><div class="legend"><span class="ok">成功</span><span class="warn">警告</span><span>待处理</span></div></footer>
+  </main>
+
+  <section class="review">
+    <div class="review-box"><div><h3>设计评审</h3><p>请只评审信息层级、模块布局、视觉质感与操作位置；测试数据不会进入正式页面。</p></div><div class="review-actions"><button class="review-option option" data-choice="approve-workbench" onclick="toggleSelect(this)">按此方案继续</button><button class="review-option option" data-choice="revise-workbench" onclick="toggleSelect(this)">需要调整</button></div></div>
+  </section>
+</body>
+</html>

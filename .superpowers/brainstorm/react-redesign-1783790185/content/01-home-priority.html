@@ -1,0 +1,72 @@
+<style>
+  .direction-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin-top:24px; }
+  .direction { cursor:pointer; border:1px solid var(--border); border-radius:16px; overflow:hidden; background:var(--surface); transition:.2s ease; }
+  .direction:hover { transform:translateY(-2px); border-color:var(--accent); }
+  .direction.selected { outline:3px solid color-mix(in srgb,var(--accent) 28%,transparent); border-color:var(--accent); }
+  .preview { min-height:330px; padding:15px; background:#0b1118; color:#e8eef5; font-size:10px; }
+  .preview-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .brand { font-weight:800; font-size:13px; }
+  .badge { border:1px solid #31523e; color:#8fe0ad; border-radius:99px; padding:3px 7px; }
+  .toolbar { display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:6px; padding:8px; border:1px solid #25303b; border-radius:8px; background:#111923; }
+  .field { height:27px; border-radius:5px; background:#18222d; color:#8695a5; padding:7px; }
+  .primary { border-radius:5px; background:#78e2a4; color:#07110b; font-weight:800; padding:7px 9px; }
+  .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:9px 0; }
+  .step { min-height:82px; border:1px solid #26323d; background:#111923; border-radius:7px; padding:8px; }
+  .step strong { display:block; margin:8px 0 4px; font-size:11px; }
+  .step span { color:#7f90a1; }
+  .panel { border:1px solid #26323d; background:#111923; border-radius:8px; padding:10px; margin-top:8px; }
+  .panel-title { display:flex; justify-content:space-between; font-weight:700; margin-bottom:8px; }
+  .table-row { display:grid; grid-template-columns:.45fr 1fr 1.2fr .8fr .8fr 1.6fr; gap:5px; color:#7f90a1; border-top:1px solid #26323d; padding:7px 2px; }
+  .skeleton { height:6px; border-radius:4px; background:#2a3642; }
+  .two-col { display:grid; grid-template-columns:2.1fr 1fr; gap:8px; }
+  .metric-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .metric { border:1px solid #26323d; border-radius:7px; padding:9px; background:#111923; }
+  .metric b { display:block; color:#e8eef5; font-size:13px; margin-top:8px; }
+  .direction-copy { padding:15px 16px 18px; }
+  .direction-copy h3 { margin:0 0 6px; }
+  .direction-copy p { margin:0; color:var(--muted); line-height:1.5; }
+  .rec { color:var(--accent); font-weight:700; }
+  @media(max-width:980px){ .direction-grid{grid-template-columns:1fr} }
+</style>
+
+<h2>首页应该先回答什么？</h2>
+<p class="subtitle">三种布局都只保留现有真实功能。请选择最符合你每天盘后使用习惯的方向。</p>
+
+<div class="direction-grid">
+  <div class="direction" data-choice="workflow" onclick="toggleSelect(this)">
+    <div class="preview">
+      <div class="preview-head"><span class="brand">盘后筛选工作台</span><span class="badge">系统待命</span></div>
+      <div class="toolbar"><span class="field">目标交易日</span><span class="field">分析批次 ID</span><span class="field">最高收盘价</span><span class="primary">运行分析</span></div>
+      <div class="steps">
+        <div class="step"><span>01</span><strong>数据采集</strong><span>启动采集</span></div>
+        <div class="step"><span>02</span><strong>数据质量</strong><span>尚无批次</span></div>
+        <div class="step"><span>03</span><strong>盘后分析</strong><span>等待运行</span></div>
+        <div class="step"><span>04</span><strong>策略回测</strong><span>等待结果</span></div>
+      </div>
+      <div class="panel"><div class="panel-title"><span>次日观察池</span><span>0 只</span></div><div class="table-row"><span>排名</span><span>代码</span><span>名称</span><span>收盘价</span><span>评分</span><span>高分原因</span></div><div class="table-row"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div></div>
+    </div>
+    <div class="direction-copy"><h3>A · 流程工作台 <span class="rec">推荐</span></h3><p>按“采集 → 质量 → 分析 → 回测”推进，结果紧随其后。最贴合当前真实操作闭环。</p></div>
+  </div>
+
+  <div class="direction" data-choice="results" onclick="toggleSelect(this)">
+    <div class="preview">
+      <div class="preview-head"><span class="brand">次日观察池</span><span class="badge">最近交易日</span></div>
+      <div class="toolbar"><span class="field">目标交易日</span><span class="field">最高收盘价</span><span class="field">批次 ID</span><span class="primary">刷新结果</span></div>
+      <div class="two-col" style="margin-top:9px">
+        <div class="panel" style="margin:0"><div class="panel-title"><span>候选股票</span><span>0 只</span></div><div class="table-row"><span>#</span><span>代码</span><span>名称</span><span>价格</span><span>评分</span><span>原因</span></div><div class="table-row"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div><div class="table-row"><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i><i class="skeleton"></i></div></div>
+        <div><div class="metric"><span>数据质量</span><b>尚无批次</b></div><div class="metric" style="margin-top:7px"><span>快捷操作</span><b style="font-size:10px">采集 · 分析 · 回测</b></div></div>
+      </div>
+    </div>
+    <div class="direction-copy"><h3>B · 结果优先</h3><p>打开页面先看观察池，采集和分析收进侧栏。适合多数时候只读结果的使用方式。</p></div>
+  </div>
+
+  <div class="direction" data-choice="operations" onclick="toggleSelect(this)">
+    <div class="preview">
+      <div class="preview-head"><span class="brand">数据运行中心</span><span class="badge">系统待命</span></div>
+      <div class="metric-grid"><div class="metric"><span>采集任务</span><b>待启动</b></div><div class="metric"><span>数据覆盖</span><b>尚无批次</b></div><div class="metric"><span>历史初始化</span><b>未运行</b></div></div>
+      <div class="two-col"><div class="panel"><div class="panel-title"><span>运行操作</span><span>目标交易日</span></div><div class="steps" style="grid-template-columns:1fr 1fr"><div class="step"><strong>数据采集</strong><span>启动采集 · 初始化历史</span></div><div class="step"><strong>盘后分析</strong><span>运行分析 · 回测</span></div></div></div><div class="panel"><div class="panel-title"><span>质量状态</span></div><div class="skeleton" style="height:9px;margin-top:25px"></div></div></div>
+      <div class="panel"><div class="panel-title"><span>次日观察池</span><span>0 只</span></div><div class="table-row"><span>#</span><span>代码</span><span>名称</span><span>价格</span><span>评分</span><span>原因</span></div></div>
+    </div>
+    <div class="direction-copy"><h3>C · 运维优先</h3><p>先看采集、覆盖率与历史任务，观察池退居第二屏。适合主要负责数据维护的角色。</p></div>
+  </div>
+</div>
